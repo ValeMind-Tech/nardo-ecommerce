@@ -5,6 +5,7 @@ import { Check, MessageCircle, Minus, Plus, ShieldCheck, ShoppingBag, Store } fr
 import { useCart } from "@/components/cart/CartProvider";
 import type { Product } from "@/data/products";
 import { STORE } from "@/data/store";
+import { withBasePath } from "@/lib/assets";
 import { formatBRL } from "@/lib/catalog";
 import { buildProductQuestionUrl } from "@/lib/whatsapp";
 
@@ -24,7 +25,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
         <div className="relative overflow-hidden rounded-2xl border border-[#dce4f0] bg-[#f3f5f9]">
           <div className="aspect-square w-full">
             <img
-              src={product.image}
+              src={withBasePath(product.image)}
               alt={product.name}
               className="h-full w-full object-cover"
             />

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Plus, ShoppingBag } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import type { Product } from "@/data/products";
+import { withBasePath } from "@/lib/assets";
 import { formatBRL, getCategoryBySlug } from "@/lib/catalog";
 
 export function ProductCard({ product }: { product: Product }) {
@@ -22,7 +23,7 @@ export function ProductCard({ product }: { product: Product }) {
         className="relative aspect-square w-full overflow-hidden bg-[#f3f5f9]"
       >
         <img
-          src={product.image}
+          src={withBasePath(product.image)}
           alt={product.name}
           loading="lazy"
           className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04]"

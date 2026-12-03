@@ -7,6 +7,7 @@ import { Clock, MapPin, Menu, Search, ShoppingBag, X } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { CATEGORIES } from "@/data/categories";
 import { STORE } from "@/data/store";
+import { withBasePath } from "@/lib/assets";
 import { formatBRL } from "@/lib/catalog";
 
 export function Header() {
@@ -75,7 +76,7 @@ export function Header() {
           <Link href="/" className="flex items-center gap-3">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#e8c563] bg-white shadow-sm">
               <img
-                src="/brand/logo-nv.png"
+                src={withBasePath("/brand/logo-nv.png")}
                 alt="Logo Atacado Nardo e Vera"
                 className="h-11 w-11 object-contain"
               />

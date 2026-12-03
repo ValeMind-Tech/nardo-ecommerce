@@ -1,28 +1,36 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { MessageCircle, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
 import { ProductCard } from "@/components/catalog/ProductCard";
 import { CATEGORIES } from "@/data/categories";
 import { filterProducts, type SortOption } from "@/lib/catalog";
 import { buildGeneralWhatsAppUrl } from "@/lib/whatsapp";
 
-interface CatalogExplorerProps {
-  initialCategory?: string;
-  initialQuery?: string;
-  initialSort?: SortOption;
+const VALID_SORTS: SortOption[] = ["relevancia", "menor-preco", "maior-preco", "ofertas"];
+
+function parseSort(raw: string | null): SortOption {
+  return VALID_SORTS.includes(raw as SortOption) ? (raw as SortOption) : "relevancia";
 }
 
-export function CatalogExplorer({
-  initialCategory = "",
-  initialQuery = "",
-  initialSort = "relevancia",
-}: CatalogExplorerProps) {
+export function CatalogExplorer() {
   const router = useRouter();
-  const [category, setCategory] = useState(initialCategory);
-  const [query, setQuery] = useState(initialQuery);
-  const [sort, setSort] = useState<SortOption>(initialSort);
+  const searchParams = useSearchParams();
+
+  const urlCategory = searchParams.get("categoria") ?? "";
+  const urlQuery = searchParams.get("q") ?? "";
+  const urlSort = parseSort(searchParams.get("ordenar"));
+
+  const [category, setCategory] = useState(urlCategory);
+  const [query, setQuery] = useState(urlQuery);
+  const [sort, setSort] = useState<SortOption>(urlSort);
+
+  useEffect(() => {
+    setCategory(urlCategory);
+    setQuery(urlQuery);
+    setSort(urlSort);
+  }, [urlCategory, urlQuery, urlSort]);
 
   function syncUrl(nextCat: string, nextQ: string, nextSort: SortOption) {
     const params = new URLSearchParams();

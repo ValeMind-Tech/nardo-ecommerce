@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { STORE } from "@/data/store";
+import { withBasePath } from "@/lib/assets";
 import { formatBRL } from "@/lib/catalog";
 import {
   buildOrderSummaryText,
@@ -381,7 +382,7 @@ export default function CheckoutPage() {
               {items.map((item) => (
                 <li key={`${item.productId}-${item.variant}`} className="flex gap-3 py-3.5">
                   <img
-                    src={item.image}
+                    src={withBasePath(item.image)}
                     alt={item.name}
                     className="h-16 w-16 shrink-0 rounded-lg border border-[#dce4f0] bg-[#f3f5f9] object-cover"
                   />

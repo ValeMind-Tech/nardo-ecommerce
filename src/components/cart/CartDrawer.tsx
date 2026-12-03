@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { STORE } from "@/data/store";
+import { withBasePath } from "@/lib/assets";
 import { formatBRL } from "@/lib/catalog";
 
 export function CartDrawer() {
@@ -119,7 +120,7 @@ export function CartDrawer() {
                     className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-[#dce4f0] bg-[#f3f5f9]"
                   >
                     <img
-                      src={item.image}
+                      src={withBasePath(item.image)}
                       alt={item.name}
                       className="h-full w-full object-cover"
                     />

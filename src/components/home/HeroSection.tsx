@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, MessageCircle, ShieldCheck, Store, Truck } from "lucide-react";
 import { STORE } from "@/data/store";
+import { withBasePath } from "@/lib/assets";
 import { formatBRL } from "@/lib/catalog";
 import { buildGeneralWhatsAppUrl } from "@/lib/whatsapp";
 
@@ -64,7 +65,7 @@ export function HeroSection() {
             <div className="relative overflow-hidden rounded-2xl border border-[#2a4c99] bg-[#10285e] shadow-[0_24px_48px_-20px_rgba(0,0,0,0.55)]">
               <div className="aspect-[4/3] w-full">
                 <img
-                  src="/products/hero-showcase.jpg"
+                  src={withBasePath("/products/hero-showcase.jpg")}
                   alt="Vitrine de mercadorias do Atacado Nardo e Vera: caixa de som Bluetooth, perfume árabe, capas MagSafe e copo térmico inox"
                   className="h-full w-full object-cover"
                 />
