@@ -1,0 +1,21 @@
+export const STORE = {
+  name: "Atacado Nardo e Vera",
+  shortName: "Nardo e Vera",
+  tagline: "Variedade, preço baixo e qualidade",
+  city: "Aparecida/SP",
+  address: "Rua Felipe Pedroso, Nº 130 – Ponte Alta, Aparecida/SP",
+  addressShort: "Rua Felipe Pedroso, 130 – Aparecida/SP",
+  landmark: "Próximo à Feira Livre e Av. Aristides de Andrade",
+  mapsUrl:
+    "https://www.google.com/maps/search/?api=1&query=Rua+Felipe+Pedroso+130+Ponte+Alta+Aparecida+SP",
+  hoursShort: "Seg–Sáb: 8h às 17h · Dom: 8h às 14h",
+  hoursWeek: "Segunda a Sábado: 8h às 17h",
+  hoursSunday: "Domingo: 8h às 14h",
+  whatsappDigits: "5512997257113",
+  whatsappDisplay: "(12) 99725-7113",
+  secondaryPhone: "(12) 98706-4732",
+  instagramHandle: "@atacado_nardoevera",
+  instagramUrl: "https://www.instagram.com/atacado_nardoevera/",
+  wholesaleMinOrder: 150,
+  deliveryNote: "Delivery em Aparecida e Guaratinguetá · Envio para todo o Brasil sob consulta",
+} as const;
