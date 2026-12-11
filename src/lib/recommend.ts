@@ -52,7 +52,7 @@ export function textMatch(p: Product, query: string, categoryName = ""): number 
   return total / terms.length;
 }
 
-export function relevanceScore(p: Product, ctx: RankContext = {}): number {
+function relevanceScore(p: Product, ctx: RankContext = {}): number {
   const match = ctx.query ? textMatch(p, ctx.query, ctx.categoryNames?.[p.categorySlug]) : 0;
   return (
     100 * match +

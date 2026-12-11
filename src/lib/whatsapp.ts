@@ -1,5 +1,5 @@
-import { STORE } from "@/data/store";
-import { formatBRL } from "@/lib/catalog";
+import { STORE } from "../data/store.ts";
+import { formatBRL } from "./catalog.ts";
 
 export interface CartItem {
   productId: string;

@@ -38,7 +38,7 @@ export function ProductShelf({ products, ...rest }: Omit<ShelfProps, "itemCount"
 const CHEVRON =
   "absolute top-1/2 z-[3] hidden h-14 w-14 -translate-y-1/2 items-center justify-center rounded-full bg-white text-cobalt-700 shadow-[0_1px_4px_rgb(0_0_0/0.2)] transition-shadow duration-300 hover:shadow-[0_4px_12px_rgb(0_0_0/0.22)] disabled:pointer-events-none disabled:opacity-0 lg:flex";
 
-export function Shelf({ title, reason, href, itemCount, layout = "gap", children }: ShelfProps) {
+function Shelf({ title, reason, href, itemCount, layout = "gap", children }: ShelfProps) {
   const headingId = useId();
   const trackRef = useRef<HTMLUListElement>(null);
   const [edges, setEdges] = useState({ start: true, end: false });

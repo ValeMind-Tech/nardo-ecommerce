@@ -1,7 +1,7 @@
-import { CATEGORIES, type Category } from "@/data/categories";
-import { PRODUCTS, type Product, type ProductBadge } from "@/data/products";
-import { CATEGORY_AFFINITY } from "@/data/affinity";
-import { rankProducts, relatedProducts, textMatch, type SortOption } from "@/lib/recommend";
+import { CATEGORIES, type Category } from "../data/categories.ts";
+import { PRODUCTS, type Product, type ProductBadge } from "../data/products.ts";
+import { CATEGORY_AFFINITY } from "../data/affinity.ts";
+import { rankProducts, relatedProducts, textMatch, type SortOption } from "./recommend.ts";
 
 export type { SortOption };
 
@@ -12,24 +12,12 @@ export function formatBRL(value: number): string {
   }).format(value);
 }
 
-export function getCategories(): Category[] {
-  return CATEGORIES;
-}
-
 export function getCategoryBySlug(slug: string): Category | undefined {
   return CATEGORIES.find((c) => c.slug === slug);
 }
 
 export function getAllProducts(): Product[] {
   return PRODUCTS;
-}
-
-export function getFeaturedProducts(): Product[] {
-  return PRODUCTS.filter((p) => p.featured);
-}
-
-export function getOfferProducts(): Product[] {
-  return PRODUCTS.filter((p) => p.badge === "Oferta" || p.compareAtPrice);
 }
 
 export function getProductById(id: string): Product | undefined {
@@ -44,7 +32,7 @@ export function getRelatedProducts(product: Product, limit = 8): Product[] {
   return relatedProducts(product, PRODUCTS, CATEGORY_AFFINITY, limit);
 }
 
-export const CATEGORY_NAMES: Record<string, string> = Object.fromEntries(
+const CATEGORY_NAMES: Record<string, string> = Object.fromEntries(
   CATEGORIES.map((c) => [c.slug, c.name]),
 );
 
