@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, MapPin, Menu, ShoppingCart, X } from "lucide-react";
+import { ChevronDown, ChevronRight, MapPin, Menu, ShoppingCart, X } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { CategoryIcon } from "@/components/home/CategoryIcon";
 import { SHELL } from "@/components/layout/shell";
@@ -81,24 +81,48 @@ function CartButton({ className = "" }: { className?: string }) {
   );
 }
 
-function LocationLink({ className = "" }: { className?: string }) {
+function LocationLink() {
   return (
     <a
       href={STORE.mapsUrl}
       target="_blank"
       rel="noreferrer"
-      className={`group flex min-h-9 items-center gap-1.5 text-cobalt-100 hover:text-white focus-visible:outline-white ${className}`}
+      className="group flex min-h-9 items-center gap-1.5 text-cobalt-100 hover:text-white focus-visible:outline-white"
     >
       <MapPin className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
-      <span className="flex min-w-0 flex-col leading-tight lg:gap-0.5">
-        <span className="text-[11px] max-lg:hidden">Retirar em Aparecida</span>
+      <span className="flex min-w-0 flex-col gap-0.5 leading-tight">
+        <span className="text-[11px]">Retirar em Aparecida</span>
         <span className="truncate text-[13px] text-white group-hover:underline">
-          <span className="lg:hidden">Retirar em Aparecida, </span>
           {STREET}
           <span className="sr-only"> (abre o Google Maps)</span>
         </span>
       </span>
     </a>
+  );
+}
+
+/** Faixa de retirada do celular e tablet: toque abre o mapa; no celular leva também o estado da loja. */
+function PickupBar() {
+  return (
+    <div className="flex items-center gap-2">
+      <a
+        href={STORE.mapsUrl}
+        target="_blank"
+        rel="noreferrer"
+        className="group flex h-10 min-w-0 flex-1 items-center gap-2 rounded-[6px] bg-cobalt-950/40 px-2.5 text-[13px] ring-1 ring-inset ring-white/10 transition-colors hover:bg-cobalt-950/60 focus-visible:outline-white"
+      >
+        <MapPin className="h-[18px] w-[18px] shrink-0 text-gold-300" strokeWidth={2} aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">
+          <span className="text-cobalt-100 max-sm:sr-only">Retirar em Aparecida · </span>
+          <span className="font-semibold text-white">{STREET}</span>
+          <span className="sr-only"> (abre o Google Maps)</span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-cobalt-200 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+      </a>
+      <span className="shrink-0 sm:hidden">
+        <StoreStatus variant="chip" compact />
+      </span>
+    </div>
   );
 }
 
@@ -133,8 +157,8 @@ export function Header() {
         <div className="grid h-16 grid-cols-[13.5rem_minmax(0,37.5rem)_1fr] items-center gap-x-8">
           <BrandMark tone="dark" />
           <SearchForm id="busca-topo" />
-          <p className="justify-self-end text-[13px]">
-            <StoreStatus />
+          <p className="justify-self-end">
+            <StoreStatus variant="chip" />
           </p>
         </div>
         <div className="grid h-[45px] grid-cols-[13.5rem_minmax(0,1fr)_auto] items-center gap-x-8">
@@ -215,16 +239,16 @@ export function Header() {
             {menuOpen ? <X className="h-6 w-6" aria-hidden="true" /> : <Menu className="h-6 w-6" aria-hidden="true" />}
           </button>
           <BrandMark tone="dark" />
-          <span className="ml-auto max-sm:hidden text-[13px]">
-            <StoreStatus />
+          <span className="ml-auto max-sm:hidden">
+            <StoreStatus variant="chip" />
           </span>
           <CartButton className="ml-auto sm:ml-2" />
         </div>
         <div className={`${SHELL} pb-1`}>
           <SearchForm id="busca-mobile" />
         </div>
-        <div className={SHELL}>
-          <LocationLink className="px-1" />
+        <div className={`${SHELL} pb-2 pt-1`}>
+          <PickupBar />
         </div>
 
         {menuOpen ? (
