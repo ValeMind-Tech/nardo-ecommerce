@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, CheckCircle2, Copy, MessageCircle, Minus, Plus, ShoppingBag, Store, Truck, Package } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, Copy, MessageCircle, Minus, Plus, ShoppingBag, Store, Tag, Truck, Package, X } from "lucide-react";
 import { MinOrderCloser } from "@/components/cart/CartBoosters";
 import { useCart } from "@/components/cart/CartProvider";
 import { useShopper } from "@/components/shopper/ShopperProvider";
@@ -11,6 +11,7 @@ import { TesseraMeter } from "@/components/ui/TesseraMeter";
 import { STORE } from "@/data/store";
 import { withBasePath } from "@/lib/assets";
 import { formatBRL } from "@/lib/catalog";
+import { applyPromo, type PromoResult } from "@/lib/promo";
 import {
   buildOrderSummaryText,
   buildWhatsAppUrl,
@@ -29,6 +30,77 @@ const FULFILLMENT: Array<{ id: FulfillmentMethod; title: string; desc: string; i
   { id: "envio", title: "Envio para outra cidade", desc: "Frete sob consulta no WhatsApp", icon: Package },
 ];
 const PAYMENTS: PaymentPreference[] = ["Pix", "Cartão", "Dinheiro", "A combinar"];
+
+/** Caixa de cupom: o resultado vem calculado de fora, a caixa só coleta o código e mostra o estado. */
+function CouponBox({ result, onApply, onRemove }: { result: PromoResult; onApply: (code: string) => void; onRemove: () => void }) {
+  const [draft, setDraft] = useState("");
+
+  if (result.status === "applied") {
+    return (
+      <div className="mt-3 flex items-center gap-2.5 rounded-[4px] border border-mk-deal/30 bg-mk-deal/[0.06] px-3 py-2.5">
+        <Tag className="h-4 w-4 shrink-0 text-mk-deal" aria-hidden="true" />
+        <p className="min-w-0 flex-1 text-[14px] leading-5 text-mk-ink" role="status">
+          <strong className="font-semibold">{result.promo.code}</strong> aplicado
+          <span className="block text-[13px] text-mk-soft">{result.promo.label}</span>
+        </p>
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Remover cupom ${result.promo.code}`}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-mk-soft transition-colors hover:bg-white hover:text-mk-ink"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+    );
+  }
+
+  const message =
+    result.status === "unknown"
+      ? "Cupom não encontrado. Confira o código."
+      : result.status === "below-min"
+        ? `Este cupom vale a partir de ${formatBRL(result.promo.minSubtotal ?? 0)}. Faltam ${formatBRL(result.missing)} em produtos.`
+        : "";
+
+  return (
+    <form
+      className="mt-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onApply(draft);
+      }}
+    >
+      <label htmlFor="coupon" className="block text-[14px] font-semibold text-mk-ink">
+        Cupom de desconto
+      </label>
+      <div className="mt-1.5 flex gap-2">
+        <input
+          id="coupon"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Digite o código"
+          autoCapitalize="characters"
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={message ? true : undefined}
+          aria-describedby={message ? "coupon-msg" : undefined}
+          className="h-11 min-w-0 flex-1 rounded-[4px] border border-mk-soft/80 bg-white px-3 text-[16px] uppercase text-mk-ink placeholder:normal-case placeholder:text-mk-soft focus:border-cobalt-700 focus:outline-none focus:ring-1 focus:ring-cobalt-700"
+        />
+        <button
+          type="submit"
+          className="h-11 shrink-0 rounded-[4px] border border-cobalt-700 px-4 text-[14px] font-semibold text-cobalt-700 transition-colors hover:bg-mk-action-tint"
+        >
+          Aplicar
+        </button>
+      </div>
+      {message ? (
+        <p id="coupon-msg" role="status" className="mt-1.5 text-[13px] text-brick-600">
+          {message}
+        </p>
+      ) : null}
+    </form>
+  );
+}
 
 function Panel({ title, children, className = "" }: { title: string; children: ReactNode; className?: string }) {
   return (
@@ -52,6 +124,9 @@ export default function CheckoutPage() {
   const [error, setError] = useState("");
   const [submittedSummary, setSubmittedSummary] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [couponCode, setCouponCode] = useState("");
+  const coupon = applyPromo(couponCode, subtotal);
+  const total = coupon.status === "applied" ? coupon.total : subtotal;
 
   const meetsMin = subtotal >= STORE.wholesaleMinOrder;
   const pieces = `${totalUnits} ${totalUnits === 1 ? "peça" : "peças"}`;
@@ -74,7 +149,11 @@ export default function CheckoutPage() {
     }
 
     setError("");
-    const summary = buildOrderSummaryText(items, { name, phone, city, fulfillment, payment, notes });
+    const summary = buildOrderSummaryText(
+      items,
+      { name, phone, city, fulfillment, payment, notes },
+      coupon.status === "applied" ? { code: coupon.promo.code, discount: coupon.discount } : undefined,
+    );
     setSubmittedSummary(summary);
     window.open(buildWhatsAppUrl(summary), "_blank", "noopener,noreferrer");
     recordOrder(items.map(({ productId, variant, quantity }) => ({ productId, variant, quantity })));
@@ -368,11 +447,19 @@ export default function CheckoutPage() {
             ))}
           </ul>
 
+          <CouponBox result={coupon} onApply={setCouponCode} onRemove={() => setCouponCode("")} />
+
           <dl className="tabular-nums mt-3 space-y-1.5 text-[14px]">
             <div className="flex justify-between">
               <dt className="text-mk-soft">Produtos ({pieces})</dt>
               <dd className="text-mk-ink">{formatBRL(subtotal)}</dd>
             </div>
+            {coupon.status === "applied" ? (
+              <div className="flex justify-between">
+                <dt className="text-mk-soft">Cupom {coupon.promo.code}</dt>
+                <dd className="font-semibold text-mk-deal">-{formatBRL(coupon.discount)}</dd>
+              </div>
+            ) : null}
             <div className="flex justify-between">
               <dt className="text-mk-soft">Entrega</dt>
               <dd className="text-right text-mk-ink">
@@ -381,7 +468,7 @@ export default function CheckoutPage() {
             </div>
             <div className="flex items-baseline justify-between border-t border-mk-line pt-2.5">
               <dt className="text-[16px] font-semibold text-mk-ink">Total estimado</dt>
-              <dd className="text-[22px] font-semibold text-mk-ink">{formatBRL(subtotal)}</dd>
+              <dd className="text-[22px] font-semibold text-mk-ink">{formatBRL(total)}</dd>
             </div>
           </dl>
 
