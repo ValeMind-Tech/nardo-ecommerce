@@ -29,7 +29,7 @@ function previewFor(p: Product): ProductVideo {
     src: `/videos/${name}.mp4`,
     poster: `/videos/${name}.webp`,
     source: "preview",
-    durationSec: 8,
+    durationSec: 6,
   };
 }
 

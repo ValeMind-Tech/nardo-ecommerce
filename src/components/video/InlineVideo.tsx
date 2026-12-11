@@ -74,7 +74,7 @@ export function InlineVideo({
     const el = ref.current;
     if (!el) return;
     const nearIO = new IntersectionObserver(([e]) => e.isIntersecting && setSeen(true), { rootMargin: "400px" });
-    const visibleIO = new IntersectionObserver(([e]) => setVisible(e.intersectionRatio >= 0.6), { threshold: [0, 0.6] });
+    const visibleIO = new IntersectionObserver(([e]) => setVisible(e.intersectionRatio >= 0.25), { threshold: [0, 0.25] });
     nearIO.observe(el);
     visibleIO.observe(el);
     return () => {
