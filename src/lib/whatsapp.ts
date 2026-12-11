@@ -30,9 +30,15 @@ const FULFILLMENT_LABELS: Record<FulfillmentMethod, string> = {
   envio: "Envio para outra cidade (consultar frete)",
 };
 
+export interface AppliedPromo {
+  code: string;
+  discount: number;
+}
+
 export function buildOrderSummaryText(
   items: CartItem[],
   customer: OrderCustomerDetails,
+  promo?: AppliedPromo,
 ): string {
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
@@ -49,6 +55,12 @@ export function buildOrderSummaryText(
     "",
     `*Total de peças:* ${totalUnits}`,
     `*Subtotal estimado:* ${formatBRL(subtotal)}`,
+    ...(promo
+      ? [
+          `*Cupom ${promo.code}:* -${formatBRL(promo.discount)}`,
+          `*Total com cupom:* ${formatBRL(Math.round((subtotal - promo.discount) * 100) / 100)} (desconto confirmado no atendimento)`,
+        ]
+      : []),
     meetsMinimum
       ? `Condição atacado atingida (mínimo ${formatBRL(STORE.wholesaleMinOrder)})`
       : `Pedido abaixo do mínimo de atacado (${formatBRL(STORE.wholesaleMinOrder)}), confirmar condição no atendimento`,

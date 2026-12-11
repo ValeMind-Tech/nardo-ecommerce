@@ -179,3 +179,14 @@ test("catalog filters return exactly the products that match", () => {
     assert.deepEqual(got, new Set(expected.map((p) => p.id)), JSON.stringify(params));
   }
 });
+
+test("order message carries the coupon, its discount and the total after it", () => {
+  const items: CartItem[] = [
+    { productId: "a", slug: "", sku: "A", name: "A", image: "", variant: "", price: 100, quantity: 2 },
+  ];
+  const text = buildOrderSummaryText(items, customer, { code: "BEMVINDO5", discount: 10 });
+  assert.ok(text.includes(`*Cupom BEMVINDO5:* -${formatBRL(10)}`), text);
+  assert.ok(text.includes(`*Total com cupom:* ${formatBRL(190)}`), text);
+  assert.ok(text.includes("Condição atacado atingida"), "mínimo conta o valor dos produtos");
+  assert.ok(!buildOrderSummaryText(items, customer).includes("Cupom"), "sem cupom, sem linha de cupom");
+});
