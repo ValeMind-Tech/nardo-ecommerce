@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T12:00:00Z",
+  "title": "Design System: Atacado Nardo e Vera",
+  "extensions": {
+    "colorMeta": {
+      "cobalt-950": { "role": "primary", "displayName": "Cobalto Rejunte Escuro", "canonical": "#0a1c4e", "tonalRamp": ["#0a1c4e", "#12307a", "#183c94", "#1f4fd1", "#2a5fe6", "#c7d3f5", "#e3e9f9", "#f1f4fc"] },
+      "cobalt-900": { "role": "primary", "displayName": "Cobalto do Painel", "canonical": "#12307a", "tonalRamp": ["#0a1c4e", "#12307a", "#183c94", "#1f4fd1", "#2a5fe6", "#c7d3f5", "#e3e9f9", "#f1f4fc"] },
+      "cobalt-800": { "role": "primary", "displayName": "Cobalto Esmaltado", "canonical": "#183c94", "tonalRamp": ["#0a1c4e", "#12307a", "#183c94", "#1f4fd1", "#2a5fe6", "#c7d3f5", "#e3e9f9", "#f1f4fc"] },
+      "cobalt-700": { "role": "primary", "displayName": "Cobalto Vivo", "canonical": "#1f4fd1", "tonalRamp": ["#0a1c4e", "#12307a", "#183c94", "#1f4fd1", "#2a5fe6", "#c7d3f5", "#e3e9f9", "#f1f4fc"] },
+      "cobalt-600": { "role": "primary", "displayName": "Cobalto Claro", "canonical": "#2a5fe6", "tonalRamp": ["#0a1c4e", "#12307a", "#183c94", "#1f4fd1", "#2a5fe6", "#c7d3f5", "#e3e9f9", "#f1f4fc"] },
+      "cobalt-200": { "role": "primary", "displayName": "Cobalto Névoa", "canonical": "#c7d3f5", "tonalRamp": ["#0a1c4e", "#12307a", "#183c94", "#1f4fd1", "#2a5fe6", "#c7d3f5", "#e3e9f9", "#f1f4fc"] },
+      "cobalt-100": { "role": "primary", "displayName": "Cobalto Névoa Clara", "canonical": "#e3e9f9", "tonalRamp": ["#0a1c4e", "#12307a", "#183c94", "#1f4fd1", "#2a5fe6", "#c7d3f5", "#e3e9f9", "#f1f4fc"] },
+      "cobalt-50": { "role": "primary", "displayName": "Cobalto Bruma", "canonical": "#f1f4fc", "tonalRamp": ["#0a1c4e", "#12307a", "#183c94", "#1f4fd1", "#2a5fe6", "#c7d3f5", "#e3e9f9", "#f1f4fc"] },
+      "gold-300": { "role": "secondary", "displayName": "Ouro Claro", "canonical": "#e8c96f", "tonalRamp": ["#3a2a06", "#6e5110", "#8f6c18", "#c49a2c", "#d6b04a", "#e8c96f", "#f2dfa6", "#faf2d9"] },
+      "gold-500": { "role": "secondary", "displayName": "Ouro em Folha", "canonical": "#c49a2c", "tonalRamp": ["#3a2a06", "#6e5110", "#8f6c18", "#c49a2c", "#d6b04a", "#e8c96f", "#f2dfa6", "#faf2d9"] },
+      "gold-800": { "role": "secondary", "displayName": "Ouro Velho", "canonical": "#6e5110", "tonalRamp": ["#3a2a06", "#6e5110", "#8f6c18", "#c49a2c", "#d6b04a", "#e8c96f", "#f2dfa6", "#faf2d9"] },
+      "brick-600": { "role": "tertiary", "displayName": "Tijolo", "canonical": "#9a4527", "tonalRamp": ["#3d1a0e", "#6b2f1a", "#9a4527", "#b9603f", "#d18a6e", "#e6b5a1", "#f4d9ce", "#fbefe9"] },
+      "brick-50": { "role": "tertiary", "displayName": "Tijolo Lavado", "canonical": "#fbefe9", "tonalRamp": ["#3d1a0e", "#6b2f1a", "#9a4527", "#b9603f", "#d18a6e", "#e6b5a1", "#f4d9ce", "#fbefe9"] },
+      "whatsapp": { "role": "tertiary", "displayName": "Verde WhatsApp", "canonical": "#127a3a", "tonalRamp": ["#063018", "#0e6230", "#127a3a", "#1f9a4e", "#4fb877", "#8fd4a8", "#c6ead3", "#eaf7ef"] },
+      "whatsapp-dark": { "role": "tertiary", "displayName": "Verde WhatsApp Escuro", "canonical": "#0e6230", "tonalRamp": ["#063018", "#0e6230", "#127a3a", "#1f9a4e", "#4fb877", "#8fd4a8", "#c6ead3", "#eaf7ef"] },
+      "ink": { "role": "neutral", "displayName": "Tinta", "canonical": "#0e1a3a", "tonalRamp": ["#0e1a3a", "#25304f", "#46506a", "#6b7488", "#9299a9", "#cdd4e2", "#e6eaf1", "#f4f5f8"] },
+      "ink-soft": { "role": "neutral", "displayName": "Tinta Suave", "canonical": "#46506a", "tonalRamp": ["#0e1a3a", "#25304f", "#46506a", "#6b7488", "#9299a9", "#cdd4e2", "#e6eaf1", "#f4f5f8"] },
+      "porcelain": { "role": "neutral", "displayName": "Porcelana", "canonical": "#f4f5f8", "tonalRamp": ["#0e1a3a", "#25304f", "#46506a", "#6b7488", "#9299a9", "#cdd4e2", "#e6eaf1", "#f4f5f8"] },
+      "grout": { "role": "neutral", "displayName": "Rejunte", "canonical": "#cdd4e2", "tonalRamp": ["#0e1a3a", "#25304f", "#46506a", "#6b7488", "#9299a9", "#cdd4e2", "#e6eaf1", "#f4f5f8"] },
+      "glaze-white": { "role": "neutral", "displayName": "Branco Esmaltado", "canonical": "#ffffff", "tonalRamp": ["#0e1a3a", "#25304f", "#46506a", "#6b7488", "#9299a9", "#cdd4e2", "#f4f5f8", "#ffffff"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Título do herói e H1 de catálogo e produto, em Bricolage 800." },
+      "headline": { "displayName": "Headline", "purpose": "Títulos de seção e de prateleira." },
+      "title": { "displayName": "Title", "purpose": "Nome do departamento na tessela e títulos de bloco." },
+      "price": { "displayName": "Preço", "purpose": "Todo preço, em Figtree 800 tabular cobalto 950." },
+      "body": { "displayName": "Body", "purpose": "Texto corrido de 15px a 17px, até 60ch." },
+      "label": { "displayName": "Label", "purpose": "Botões, rótulos, selos e contagens, sem caixa alta." }
+    },
+    "shadows": [
+      { "name": "tile-loose", "value": "inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 0 rgb(10 28 78 / 0.06), 0 10px 22px -16px rgb(10 28 78 / 0.45)", "purpose": "Peça esmaltada solta: painéis do checkout e do produto, setas das prateleiras." },
+      { "name": "tile-set", "value": "inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 -1px 0 rgb(10 28 78 / 0.06)", "purpose": "Peça assentada no rejunte: cards de produto." },
+      { "name": "grout-light", "value": "inset 0 1px 2px rgb(10 28 78 / 0.18)", "purpose": "Leito de rejunte claro afundado." },
+      { "name": "grout-dark", "value": "inset 0 1px 3px rgb(0 0 0 / 0.45)", "purpose": "Leito de rejunte cobalto 950 sobre o campo." },
+      { "name": "glaze-cobalt", "value": "inset 0 1px 0 rgb(255 255 255 / 0.14)", "purpose": "Brilho de esmalte das tesselas cobalto." },
+      { "name": "hero-panel", "value": "0 30px 60px -30px rgb(0 0 0 / 0.7)", "purpose": "Só o painel de tesselas do herói." }
+    ],
+    "motion": [
+      { "name": "ease-glaze", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Curva única de todas as transições e da animação de assentamento." },
+      { "name": "nv-set", "value": "420ms ease-glaze; from scale(0.6) brightness(1.6) to none", "purpose": "Tessela do medidor acendendo." },
+      { "name": "photo-zoom", "value": "700ms ease-glaze; scale(1.05) a scale(1.06)", "purpose": "Zoom lento da foto no hover do card e do painel." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botão Primário",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ação padrão em cobalto: Adicionar, Buscar, pedido.",
+      "html": "<button class=\"ds-btn-primary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>Adicionar</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 20px; border: none; border-radius: 6px; background: var(--color-cobalt-900, #12307a); color: #fff; font: 600 14px/1 Figtree, system-ui, sans-serif; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-primary:hover { background: var(--color-cobalt-700, #1f4fd1); } .ds-btn-primary:active { background: var(--color-cobalt-950, #0a1c4e); } .ds-btn-primary:focus-visible { outline: 2px solid #1f4fd1; outline-offset: 3px; }"
+    },
+    {
+      "name": "Botão Focal de Ouro",
+      "kind": "button",
+      "refersTo": "button-gold-focal",
+      "description": "A única peça de ouro da tela, sobre o campo cobalto.",
+      "html": "<div class=\"ds-field-sample\"><a class=\"ds-btn-gold\" href=\"#\">Ver o catálogo</a></div>",
+      "css": ".ds-field-sample { background: #12307a; padding: 24px; } .ds-btn-gold { display: inline-flex; align-items: center; height: 52px; padding: 0 28px; border-radius: 6px; background: var(--color-gold-500, #c49a2c); color: #0a1c4e; font: 700 16px/1 Figtree, system-ui, sans-serif; text-decoration: none; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), 0 10px 24px -12px rgb(0 0 0 / 0.6); transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-gold:hover { background: var(--color-gold-300, #e8c96f); } .ds-btn-gold:focus-visible { outline: 2px solid #e8c96f; outline-offset: 3px; }"
+    },
+    {
+      "name": "Botão WhatsApp",
+      "kind": "button",
+      "refersTo": "button-whatsapp",
+      "description": "Só para ações que abrem o WhatsApp com o pedido.",
+      "html": "<a class=\"ds-btn-whatsapp\" href=\"#\">Enviar pedido no WhatsApp</a>",
+      "css": ".ds-btn-whatsapp { display: inline-flex; align-items: center; height: 48px; padding: 0 20px; border-radius: 6px; background: var(--color-whatsapp, #127a3a); color: #fff; font: 600 15px/1 Figtree, system-ui, sans-serif; text-decoration: none; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-whatsapp:hover { background: var(--color-whatsapp-dark, #0e6230); } .ds-btn-whatsapp:focus-visible { outline: 2px solid #1f4fd1; outline-offset: 3px; }"
+    },
+    {
+      "name": "Campo de Busca",
+      "kind": "input",
+      "refersTo": "input-search",
+      "description": "Busca em porcelana com botão Buscar embutido.",
+      "html": "<form class=\"ds-search\" role=\"search\"><svg class=\"ds-search-icon\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input class=\"ds-search-input\" type=\"search\" placeholder=\"Capa, perfume, caixa de som, SKU…\" aria-label=\"Buscar no catálogo\"><button class=\"ds-search-btn\" type=\"submit\">Buscar</button></form>",
+      "css": ".ds-search { position: relative; width: 100%; max-width: 32rem; } .ds-search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #46506a; pointer-events: none; } .ds-search-input { width: 100%; height: 48px; padding: 0 96px 0 44px; border: 1px solid var(--color-grout, #cdd4e2); border-radius: 6px; background: var(--color-porcelain, #f4f5f8); color: #0e1a3a; font: 400 15px Figtree, system-ui, sans-serif; transition: border-color 150ms, background-color 150ms; } .ds-search-input:focus { outline: none; border-color: #1f4fd1; background: #fff; } .ds-search-btn { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); height: 36px; padding: 0 16px; border: none; border-radius: 4px; background: #12307a; color: #fff; font: 600 14px Figtree, system-ui, sans-serif; cursor: pointer; } .ds-search-btn:hover { background: #1f4fd1; }"
+    },
+    {
+      "name": "Card de Produto no Rejunte",
+      "kind": "card",
+      "refersTo": "product-piece",
+      "description": "Peça branca assentada em leito de rejunte de 3px, com selo de desconto em tijolo.",
+      "html": "<ul class=\"ds-grout\"><li class=\"ds-piece\"><div class=\"ds-photo\"><span class=\"ds-off\">−20%</span></div><div class=\"ds-piece-body\"><h3 class=\"ds-piece-name\">Capa personalizada Nossa Senhora Aparecida</h3><p class=\"ds-price\">R$ 12,90 <s>R$ 16,00</s></p><p class=\"ds-unit\">por unidade</p><button class=\"ds-add\">Adicionar</button></div></li><li class=\"ds-piece\"><div class=\"ds-photo\"></div><div class=\"ds-piece-body\"><h3 class=\"ds-piece-name\">Perfume árabe 100ml</h3><p class=\"ds-price\">R$ 39,90</p><p class=\"ds-unit\">por unidade</p><button class=\"ds-add\">Adicionar</button></div></li></ul>",
+      "css": ".ds-grout { display: grid; grid-template-columns: repeat(2, 220px); gap: 3px; padding: 3px; margin: 0; list-style: none; background: var(--color-grout, #cdd4e2); border-radius: 9px; box-shadow: inset 0 1px 2px rgb(10 28 78 / 0.18); width: fit-content; } .ds-piece { display: flex; flex-direction: column; overflow: hidden; border-radius: 6px; background: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 -1px 0 rgb(10 28 78 / 0.06); } .ds-photo { position: relative; aspect-ratio: 1; background: #f4f5f8; } .ds-off { position: absolute; left: 10px; top: 10px; padding: 4px 8px; border-radius: 4px; background: #9a4527; color: #fff; font: 700 11px/1 Figtree, sans-serif; font-variant-numeric: tabular-nums; } .ds-piece-body { padding: 12px; font-family: Figtree, system-ui, sans-serif; } .ds-piece-name { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.35; color: #0e1a3a; } .ds-price { margin: 10px 0 0; font-size: 20px; font-weight: 800; line-height: 1; color: #0a1c4e; font-variant-numeric: tabular-nums; } .ds-price s { font-size: 12px; font-weight: 400; color: #46506a; } .ds-unit { margin: 4px 0 0; font-size: 12px; color: #46506a; } .ds-add { margin-top: 12px; width: 100%; height: 44px; border: none; border-radius: 6px; background: #12307a; color: #fff; font: 600 14px Figtree, sans-serif; cursor: pointer; transition: background-color 150ms; } .ds-add:hover { background: #1f4fd1; } .ds-add:focus-visible { outline: 2px solid #1f4fd1; outline-offset: 3px; }"
+    },
+    {
+      "name": "Painel de Departamentos",
+      "kind": "nav",
+      "refersTo": "department-tile",
+      "description": "Tesselas cobalto quadradas em rejunte escuro sobre o campo.",
+      "html": "<div class=\"ds-field\"><ul class=\"ds-grout-dark\"><li><a class=\"ds-dept\" href=\"#\"><span class=\"ds-dept-name\">Capas</span><span class=\"ds-dept-count\">42 produtos</span></a></li><li><a class=\"ds-dept\" href=\"#\"><span class=\"ds-dept-name\">Perfumes</span><span class=\"ds-dept-count\">18 produtos</span></a></li><li><a class=\"ds-dept\" href=\"#\"><span class=\"ds-dept-name\">Eletrônicos</span><span class=\"ds-dept-count\">27 produtos</span></a></li><li><a class=\"ds-dept\" href=\"#\"><span class=\"ds-dept-name\">Brinquedos</span><span class=\"ds-dept-count\">31 produtos</span></a></li></ul></div>",
+      "css": ".ds-field { background: #12307a; padding: 24px; } .ds-grout-dark { display: grid; grid-template-columns: repeat(4, 120px); gap: 3px; padding: 3px; margin: 0; list-style: none; width: fit-content; background: #0a1c4e; border-radius: 9px; box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.45); } .ds-dept { display: flex; aspect-ratio: 1; flex-direction: column; justify-content: flex-end; padding: 14px; border-radius: 6px; background: #183c94; color: #fff; text-decoration: none; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14); transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-dept:hover { background: #1f4fd1; } .ds-dept:focus-visible { outline: 2px solid #e8c96f; outline-offset: 3px; } .ds-dept-name { font: 700 17px/1.2 'Bricolage Grotesque', Figtree, sans-serif; letter-spacing: -0.025em; } .ds-dept-count { margin-top: 4px; font: 400 13px Figtree, sans-serif; color: #c7d3f5; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Medidor de Tesselas",
+      "kind": "custom",
+      "refersTo": "tessera-meter",
+      "description": "Assinatura: dez tesselas de R$ 15 até o mínimo de R$ 150; a fileira vira ouro ao completar.",
+      "html": "<div class=\"ds-meter-wrap\"><div class=\"ds-meter\" role=\"progressbar\" aria-label=\"Pedido mínimo de atacado\" aria-valuemin=\"0\" aria-valuemax=\"150\" aria-valuenow=\"90\"><span class=\"on\"></span><span class=\"on\"></span><span class=\"on\"></span><span class=\"on\"></span><span class=\"on\"></span><span class=\"on\"></span><span></span><span></span><span></span><span></span></div><p class=\"ds-meter-label\">Faltam <strong>R$ 60,00</strong> para o mínimo de atacado de R$ 150,00</p><div class=\"ds-meter ds-meter-met\"><span class=\"on\"></span><span class=\"on\"></span><span class=\"on\"></span><span class=\"on\"></span><span class=\"on\"></span><span class=\"on\"></span><span class=\"on\"></span><span class=\"on\"></span><span class=\"on\"></span><span class=\"on\"></span></div><p class=\"ds-meter-label ds-met\">Pedido mínimo de R$ 150,00 atingido</p></div>",
+      "css": ".ds-meter-wrap { max-width: 320px; font-family: Figtree, system-ui, sans-serif; } .ds-meter { display: flex; gap: 3px; } .ds-meter span { flex: 1; height: 12px; border-radius: 3px; background: #cdd4e2; } .ds-meter span.on { background: #1f4fd1; animation: ds-set 420ms cubic-bezier(0.16, 1, 0.3, 1) both; } .ds-meter-met span.on { background: #c49a2c; } .ds-meter-met { margin-top: 20px; } .ds-meter-label { margin: 8px 0 0; font-size: 14px; color: #46506a; font-variant-numeric: tabular-nums; } .ds-meter-label strong { color: #0e1a3a; } .ds-met { color: #6e5110; font-weight: 600; } @keyframes ds-set { from { transform: scale(0.6); filter: brightness(1.6); } to { transform: none; filter: none; } } @media (prefers-reduced-motion: reduce) { .ds-meter span.on { animation: none; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Mosaico da Basílica",
+    "overview": "A loja é montada como o painel de azulejo da Basílica de Aparecida: cada produto, departamento e atalho é uma tessela assentada em rejunte. O cobalto não é cor de destaque, é o campo; ele é dono de regiões inteiras (faixa do topo, herói, painel de departamentos, cabeçalho do catálogo, cabeçalho do carrinho, rodapé) e tem matéria própria, uma trama quase invisível de quadrados claros que faz o azul parecer azulejo e não cor chapada. Sobre esse campo e sobre a porcelana clara das áreas de compra, as fotos ficam em peças brancas esmaltadas.\n\nA densidade é de balcão de atacado: grades de quatro ou cinco peças, preços grandes e tabulares, unidade e SKU sempre visíveis. O ouro em folha é raro de propósito; ele marca a peça focal e a conquista do pedido mínimo. O sistema recusa a vitrine de marketplace: nada de cartões flutuando soltos com sombra difusa em fundo branco; as peças se tocam através de um rejunte visível de 3px.",
+    "keyCharacteristics": [
+      "Campo cobalto com trama de tesselas como região, nunca como faixa decorativa.",
+      "Peças brancas de raio 6px com brilho de esmalte no topo, assentadas em rejunte de 3px.",
+      "Ouro em folha só na peça focal e no medidor completo.",
+      "Bricolage Grotesque extrabold no display, Figtree no texto, números tabulares em todo preço.",
+      "Medidor de pedido mínimo em dez tesselas como assinatura recorrente."
+    ],
+    "rules": [
+      { "name": "The Folha de Ouro Rule", "body": "O ouro aparece só no CTA \"Ver o catálogo\" do herói, na tessela central do mais vendido, no medidor completo, no rótulo \"Atacado\" do logo e na seleção de texto (mais o anel de foco dentro do campo cobalto, por legibilidade). Uma nova tela ganha no máximo uma peça de ouro, e só se for a ação focal.", "section": "colors" },
+      { "name": "The Campo Rule", "body": "O cobalto ocupa regiões inteiras de borda a borda, sempre com a trama de tesselas. Não existe cartão azul solto numa página clara.", "section": "colors" },
+      { "name": "The Canal Rule", "body": "O verde é do WhatsApp e só aparece em ação que de fato abre o WhatsApp.", "section": "colors" },
+      { "name": "The Tabular Rule", "body": "Todo número que é dinheiro, quantidade, contagem ou SKU usa algarismos tabulares.", "section": "typography" },
+      { "name": "The Caixa Baixa Rule", "body": "O sistema não tem texto em caixa alta espaçada; hierarquia vem de peso e tamanho.", "section": "typography" },
+      { "name": "The Assentado Rule", "body": "Peça no rejunte não tem sombra externa nem borda própria; o que separa uma peça da outra é o rejunte.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do dar ao cobalto 900 regiões inteiras, sempre com a trama de tesselas do campo.",
+      "Do assentar grades, prateleiras e grupos de ações num leito de rejunte de 3px, com peças de raio 6px.",
+      "Do usar algarismos tabulares em todo preço, quantidade e SKU, com o preço em Figtree 800 cobalto 950.",
+      "Do mostrar o Medidor de Tesselas em toda superfície que decide o pedido (cabeçalho, produto, carrinho, checkout).",
+      "Do animar só com a curva de esmalte cubic-bezier(0.16, 1, 0.3, 1) e respeitar a redução de movimento."
+    ],
+    "donts": [
+      "Don't usar ouro fora da peça focal, do medidor completo, do logo e da seleção; uma tela nova tem no máximo uma peça de ouro.",
+      "Don't usar o tijolo como cor de marca ou destaque; ele é desconto (e, no build atual, erro e remoção).",
+      "Don't usar o verde em nada que não abra o WhatsApp.",
+      "Don't dar borda ou sombra externa a peças dentro do rejunte, nem montar cartões soltos com sombra difusa estilo marketplace.",
+      "Don't escrever rótulos em caixa alta espaçada acima dos títulos; o título de seção começa direto em Bricolage."
+    ]
+  }
+}

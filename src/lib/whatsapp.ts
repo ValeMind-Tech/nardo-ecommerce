@@ -39,19 +39,19 @@ export function buildOrderSummaryText(
   const meetsMinimum = subtotal >= STORE.wholesaleMinOrder;
 
   const lines: string[] = [
-    `*NOVO PEDIDO — ${STORE.name.toUpperCase()}*`,
+    `*Novo pedido: ${STORE.name}*`,
     "",
     "*Itens do pedido:*",
     ...items.map(
       (item, idx) =>
-        `${idx + 1}. ${item.name} (${item.variant}) — SKU ${item.sku}\n   ${item.quantity}x ${formatBRL(item.price)} = *${formatBRL(item.price * item.quantity)}*`,
+        `${idx + 1}. ${item.name} (${item.variant}) · SKU ${item.sku}\n   ${item.quantity}x ${formatBRL(item.price)} = *${formatBRL(item.price * item.quantity)}*`,
     ),
     "",
     `*Total de peças:* ${totalUnits}`,
     `*Subtotal estimado:* ${formatBRL(subtotal)}`,
     meetsMinimum
       ? `Condição atacado atingida (mínimo ${formatBRL(STORE.wholesaleMinOrder)})`
-      : `Pedido abaixo do mínimo de atacado (${formatBRL(STORE.wholesaleMinOrder)}) — confirmar condição no atendimento`,
+      : `Pedido abaixo do mínimo de atacado (${formatBRL(STORE.wholesaleMinOrder)}), confirmar condição no atendimento`,
     "",
     "*Dados do cliente:*",
     `• Nome: ${customer.name.trim()}`,

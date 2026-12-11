@@ -4,7 +4,7 @@ import {
   Droplets,
   Palette,
   Smartphone,
-  Sparkles,
+  Stamp,
   Speaker,
   Wrench,
 } from "lucide-react";
@@ -17,13 +17,13 @@ export function CategoryIcon({
   icon: CategoryIconKey;
   className?: string;
 }) {
-  const props = { className, strokeWidth: 1.65, "aria-hidden": true as const };
+  const props = { className, strokeWidth: 1.5, "aria-hidden": true as const };
 
   switch (icon) {
     case "smartphone":
       return <Smartphone {...props} />;
     case "sparkles":
-      return <Sparkles {...props} />;
+      return <Stamp {...props} />;
     case "speaker":
       return <Speaker {...props} />;
     case "droplets":

@@ -1,106 +1,106 @@
 @import "tailwindcss";
 
-:root {
-  --nv-canvas: #f8fafc;
-  --nv-surface: #ffffff;
-  --nv-subtle: #eef2f8;
-  --nv-border: #dce4f0;
-  --nv-border-strong: #c2d0e6;
+/*
+  Mundo visual: Mosaico da Basílica.
+  Cobalto é dono de regiões inteiras; peças brancas esmaltadas guardam as fotos;
+  ouro só na peça focal de cada tela; tijolo só para desconto.
+*/
+@theme {
+  --color-cobalt-950: #0a1c4e;
+  --color-cobalt-900: #12307a;
+  --color-cobalt-800: #183c94;
+  --color-cobalt-700: #1f4fd1;
+  --color-cobalt-600: #2a5fe6;
+  --color-cobalt-200: #c7d3f5;
+  --color-cobalt-100: #e3e9f9;
+  --color-cobalt-50: #f1f4fc;
 
-  --nv-navy: #0b1f4b;
-  --nv-navy-soft: #132c66;
-  --nv-navy-ink: #c9daf9;
+  --color-gold-300: #e8c96f;
+  --color-gold-500: #c49a2c;
+  --color-gold-800: #6e5110;
 
-  --nv-blue: #164bb8;
-  --nv-blue-dark: #103a94;
-  --nv-blue-soft: #e9f0fd;
+  --color-brick-600: #9a4527;
+  --color-brick-50: #fbefe9;
 
-  --nv-gold: #c99a2e;
-  --nv-gold-bright: #e8c563;
-  --nv-gold-dark: #8a6412;
-  --nv-gold-soft: #fbf5e4;
+  --color-ink: #0e1a3a;
+  --color-ink-soft: #46506a;
+  --color-porcelain: #f4f5f8;
+  --color-grout: #cdd4e2;
 
-  --nv-promo: #f5c400;
-  --nv-whatsapp: #15803d;
-  --nv-whatsapp-dark: #166534;
+  --color-whatsapp: #127a3a;
+  --color-whatsapp-dark: #0e6230;
 
-  --nv-ink: #0b1f4b;
-  --nv-ink-secondary: #334155;
-  --nv-ink-muted: #475569;
+  /* Linguagem de marketplace (Mercado Livre, Shopee): chão cinza, painéis brancos, verde só para
+     desconto e retirada, laranja só para "Mais vendido". Tons escurecidos para passar AA em texto pequeno. */
+  --color-mk-ground: #ebebeb;
+  --color-mk-ink: #1a1a1a;
+  --color-mk-soft: #666666;
+  --color-mk-line: #e5e5e5;
+  --color-mk-deal: #00843f;
+  --color-mk-hot: #c2410c;
+  --color-mk-action-tint: #e7edfb;
+
+  --radius-tile: 6px;
+  --ease-glaze: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @theme inline {
-  --font-sans: var(--font-barlow), system-ui, -apple-system, sans-serif;
-  --font-display: var(--font-barlow-condensed), var(--font-barlow), system-ui, sans-serif;
+  --font-sans: var(--font-figtree), system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-figtree), system-ui, sans-serif;
 }
 
 html {
   scroll-behavior: smooth;
-  color: var(--nv-ink);
-  background-color: var(--nv-canvas);
+  color: var(--color-mk-ink);
+  background-color: var(--color-mk-ground);
 }
 
 body {
   font-family: var(--font-sans);
-  color: var(--nv-ink);
-  background-color: var(--nv-canvas);
-  caret-color: var(--nv-blue);
+  color: var(--color-mk-ink);
+  background-color: var(--color-mk-ground);
+  caret-color: var(--color-cobalt-700);
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  font-feature-settings: "ss01";
 }
 
 ::selection {
-  background-color: var(--nv-blue);
-  color: #ffffff;
+  background-color: var(--color-gold-300);
+  color: var(--color-cobalt-950);
 }
 
 a {
-  text-underline-offset: 3px;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+
+a[href],
+button:not(:disabled),
+summary,
+select,
+label[for],
+[role="button"],
+[role="tab"] {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
 }
 
 :focus-visible {
-  outline: 2px solid var(--nv-blue);
-  outline-offset: 2px;
+  outline: 2px solid var(--color-cobalt-700);
+  outline-offset: 3px;
+  border-radius: 4px;
 }
 
-.nv-on-dark :focus-visible {
-  outline-color: var(--nv-gold-bright);
+.nv-field :focus-visible {
+  outline-color: var(--color-gold-300);
 }
 
-/* Custom subtle scrollbars */
-::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
-}
-
-::-webkit-scrollbar-track {
-  background: var(--nv-canvas);
-}
-
-::-webkit-scrollbar-thumb {
-  background: #c2d0e6;
-  border-radius: 999px;
-  border: 2px solid var(--nv-canvas);
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--nv-blue);
-}
-
-/* Inspo spacingGuidance: horizontal container declares padding-inline ONLY so section vertical rhythm is never overwritten */
-.nv-container {
-  width: 100%;
-  max-width: 80rem;
-  margin-inline: auto;
-  padding-inline: clamp(1.25rem, 3vw, 2rem);
-}
-
-.nv-section {
-  padding-block: clamp(4.5rem, 7vw, 6.25rem);
-}
-
-.nv-section-tight {
-  padding-block: clamp(3rem, 5vw, 4.5rem);
+html {
+  scrollbar-color: var(--color-cobalt-200) var(--color-porcelain);
 }
 
 h1,
@@ -111,11 +111,127 @@ h3 {
 
 .font-display {
   font-family: var(--font-display);
-  letter-spacing: -0.015em;
+  font-optical-sizing: auto;
+  letter-spacing: -0.025em;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.nv-container {
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 3vw, 2rem);
+}
+
+.nv-section {
+  padding-block: clamp(4rem, 7vw, 6.5rem);
+}
+
+.nv-section-tight {
+  padding-block: clamp(2.75rem, 5vw, 4rem);
+}
+
+/*
+  Campo cobalto com as tesselas do painel: um padrão de quadrados assentados em rejunte,
+  quase invisível, para o azul ter matéria de azulejo e não ser só uma cor chapada.
+*/
+.nv-field {
+  background-color: var(--color-cobalt-900);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cg fill='%23ffffff'%3E%3Crect x='1.5' y='1.5' width='21' height='21' rx='2' fill-opacity='0.045'/%3E%3Crect x='25.5' y='1.5' width='21' height='21' rx='2' fill-opacity='0.03'/%3E%3Crect x='49.5' y='1.5' width='21' height='21' rx='2' fill-opacity='0.06'/%3E%3Crect x='73.5' y='1.5' width='21' height='21' rx='2' fill-opacity='0.035'/%3E%3Crect x='1.5' y='25.5' width='21' height='21' rx='2' fill-opacity='0.02'/%3E%3Crect x='25.5' y='25.5' width='21' height='21' rx='2' fill-opacity='0.02'/%3E%3Crect x='49.5' y='25.5' width='21' height='21' rx='2' fill-opacity='0.05'/%3E%3Crect x='73.5' y='25.5' width='21' height='21' rx='2' fill-opacity='0.075'/%3E%3Crect x='1.5' y='49.5' width='21' height='21' rx='2' fill-opacity='0.02'/%3E%3Crect x='25.5' y='49.5' width='21' height='21' rx='2' fill-opacity='0.045'/%3E%3Crect x='49.5' y='49.5' width='21' height='21' rx='2' fill-opacity='0.075'/%3E%3Crect x='73.5' y='49.5' width='21' height='21' rx='2' fill-opacity='0.02'/%3E%3Crect x='1.5' y='73.5' width='21' height='21' rx='2' fill-opacity='0.075'/%3E%3Crect x='25.5' y='73.5' width='21' height='21' rx='2' fill-opacity='0.03'/%3E%3Crect x='49.5' y='73.5' width='21' height='21' rx='2' fill-opacity='0.02'/%3E%3Crect x='73.5' y='73.5' width='21' height='21' rx='2' fill-opacity='0.02'/%3E%3C/g%3E%3C/svg%3E");
+  color: #ffffff;
+}
+
+/* Peça esmaltada: borda de azulejo, brilho de esmalte no topo e sombra curta de assentamento. */
+.nv-tile {
+  position: relative;
+  border-radius: var(--radius-tile);
+  background-color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 1px 0 rgb(10 28 78 / 0.06),
+    0 10px 22px -16px rgb(10 28 78 / 0.45);
+}
+
+/* Peça assentada no rejunte: sem sombra própria, só o esmalte no topo. */
+.nv-piece {
+  position: relative;
+  border-radius: var(--radius-tile);
+  background-color: #ffffff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 -1px 0 rgb(10 28 78 / 0.06);
+}
+
+/* Rejunte: as peças assentam sobre ele, nunca com bordas próprias. */
+.nv-grout {
+  background-color: var(--color-grout);
+  box-shadow: inset 0 1px 2px rgb(10 28 78 / 0.18);
+  padding: 3px;
+  gap: 3px;
+  border-radius: calc(var(--radius-tile) + 3px);
+}
+
+.nv-grout-dark {
+  background-color: var(--color-cobalt-950);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.45);
+  padding: 3px;
+  gap: 3px;
+  border-radius: calc(var(--radius-tile) + 3px);
+}
+
+/* Assinatura: a tessela se assenta e ganha esmalte quando o medidor avança. */
+@keyframes nv-set {
+  from {
+    transform: scale(0.6);
+    filter: brightness(1.6);
+  }
+  to {
+    transform: none;
+    filter: none;
+  }
+}
+
+.nv-set {
+  animation: nv-set 420ms var(--ease-glaze) both;
+}
+
+.nv-shelf-track {
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.nv-shelf-track::-webkit-scrollbar {
+  display: none;
+}
+
+.nv-feed-track {
+  scrollbar-width: none;
+}
+.nv-feed-track::-webkit-scrollbar {
+  display: none;
+}
+
+/* Desktop: o tocador fica abaixo do cabeçalho da loja; o rodapé sai para o vídeo ocupar a altura. */
+.nv-feed {
+  height: calc(100dvh - var(--nv-header-h, 109px));
+}
+body:has(.nv-feed) > footer {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  body {
+    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+
+  /* Celular: o feed ocupa a tela toda acima da barra de abas (57px), como nos apps de vídeo. */
+  .nv-feed {
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: 45;
+    height: calc(100dvh - 57px - env(safe-area-inset-bottom));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -129,4 +245,19 @@ h3 {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Painel branco do marketplace: raio 6, sombra curta de 1px, sem borda. */
+.mk-panel {
+  position: relative;
+  border-radius: var(--radius-tile);
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+
+/* Seção da home abaixo da dobra: o navegador pula estilo, layout e pintura até ela chegar perto da tela.
+   O tamanho reservado é a média de uma prateleira, e "auto" guarda o real depois da primeira pintura. */
+.nv-defer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 30rem;
 }
