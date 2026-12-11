@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Tag } from "lucide-react";
@@ -55,16 +55,11 @@ function PriceStat({ product }: { product: Product }) {
  */
 function Tile({ entry, featured = false }: { entry: Entry; featured?: boolean }) {
   const { video, product } = entry;
-  const [intent, setIntent] = useState(false);
 
   return (
     <li>
       <Link
         href={`/videos?v=${video.id}`}
-        onPointerEnter={() => setIntent(true)}
-        onPointerLeave={() => setIntent(false)}
-        onFocus={() => setIntent(true)}
-        onBlur={() => setIntent(false)}
         aria-label={`Assistir vídeo de ${product.name}, ${formatBRL(product.price)}`}
         className={`relative block overflow-hidden rounded-lg bg-cobalt-50 ${featured ? "aspect-video" : "aspect-[3/4]"}`}
       >
@@ -87,7 +82,7 @@ function Tile({ entry, featured = false }: { entry: Entry; featured?: boolean })
           />
         ) : null}
         <span className="absolute inset-0">
-          <InlineVideo video={video} fit={featured ? "contain" : "cover"} poster={false} eager={featured} intent={intent} className="relative h-full w-full" />
+          <InlineVideo video={video} fit={featured ? "contain" : "cover"} poster={false} eager={featured} className="relative h-full w-full" />
         </span>
         {video.source === "preview" ? <PreviewChip className="absolute left-2.5 top-2.5" /> : null}
         <PriceStat product={product} />

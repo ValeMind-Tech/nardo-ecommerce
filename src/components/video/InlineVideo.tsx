@@ -35,11 +35,9 @@ interface InlineVideoProps {
   eager?: boolean;
   /** false quando o chamador já mostra a foto por baixo (card). */
   poster?: boolean;
-  /** Toque no vídeo pausa e retoma; com movimento reduzido ou autoplay bloqueado ele espera esse toque. */
+  /** Toque no vídeo pausa e retoma; com autoplay bloqueado ele espera esse toque. */
   manual?: boolean;
   label?: string;
-  /** O cliente pediu para ver (ponteiro ou foco em cima): toca mesmo com movimento reduzido. */
-  intent?: boolean;
   /** Capa do primeiro vídeo da dobra: carrega cedo, é o maior elemento da tela. */
   priority?: boolean;
   onSoundBlocked?: () => void;
@@ -55,13 +53,11 @@ export function InlineVideo({
   poster = true,
   manual = false,
   label,
-  intent = false,
   priority = false,
   onSoundBlocked,
   className = "relative h-full w-full",
 }: InlineVideoProps) {
   const ref = useRef<HTMLVideoElement>(null);
-  const reduced = useReducedMotion();
   const [seen, setSeen] = useState(false);
   const near = seen || eager;
   const [visible, setVisible] = useState(false);
@@ -90,7 +86,8 @@ export function InlineVideo({
     if (ref.current) ref.current.muted = muted;
   }, [muted]);
 
-  const autoplay = choice === "auto" && (!reduced || intent) && !blocked;
+  // Decisão da loja: o vídeo é o produto, então toca sozinho mesmo com movimento reduzido no aparelho.
+  const autoplay = choice === "auto" && !blocked;
   const shouldPlay = near && visible && gate && (choice === "play" || autoplay);
 
   useEffect(() => {
