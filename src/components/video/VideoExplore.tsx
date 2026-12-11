@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Tag } from "lucide-react";
 import { ExploreIcon } from "@/components/video/ExploreIcon";
-import { InlineVideo, PreviewChip, useMediaQuery } from "@/components/video/InlineVideo";
+import { InlineVideo, PreviewChip } from "@/components/video/InlineVideo";
 import { CATEGORIES } from "@/data/categories";
 import type { Product } from "@/data/products";
 import type { ProductVideo } from "@/data/videos";
@@ -49,21 +49,17 @@ function PriceStat({ product }: { product: Product }) {
   );
 }
 
-/** Miniatura da grade: capa parada, vídeo só com o ponteiro em cima (desktop) para não tocar dez de uma vez. */
+/**
+ * Miniatura da grade: o vídeo toca sozinho, mudo e em loop, quando 60% dele está na tela.
+ * A capa fica por baixo (sai no HTML estático) e o InlineVideo só baixa o vídeo perto da tela.
+ */
 function Tile({ entry, featured = false }: { entry: Entry; featured?: boolean }) {
-  const [hover, setHover] = useState(false);
-  const touch = useMediaQuery("(hover: none)");
   const { video, product } = entry;
-  const play = featured || (!touch && hover);
 
   return (
     <li>
       <Link
         href={`/videos?v=${video.id}`}
-        onMouseEnter={() => setHover(true)}
-        onMouseLeave={() => setHover(false)}
-        onFocus={() => setHover(true)}
-        onBlur={() => setHover(false)}
         aria-label={`Assistir vídeo de ${product.name}, ${formatBRL(product.price)}`}
         className={`relative block overflow-hidden rounded-lg bg-cobalt-50 ${featured ? "aspect-video" : "aspect-[3/4]"}`}
       >
@@ -85,11 +81,9 @@ function Tile({ entry, featured = false }: { entry: Entry; featured?: boolean })
             className="absolute inset-0 h-full w-full object-contain"
           />
         ) : null}
-        {play ? (
-          <span className="absolute inset-0">
-            <InlineVideo video={video} fit={featured ? "contain" : "cover"} poster={false} eager={featured} className="relative h-full w-full" />
-          </span>
-        ) : null}
+        <span className="absolute inset-0">
+          <InlineVideo video={video} fit={featured ? "contain" : "cover"} poster={false} eager={featured} className="relative h-full w-full" />
+        </span>
         {video.source === "preview" ? <PreviewChip className="absolute left-2.5 top-2.5" /> : null}
         <PriceStat product={product} />
       </Link>
