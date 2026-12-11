@@ -14,6 +14,6 @@ rm "nardo-$SHA.tgz"
 scp deploy/vps/Caddyfile deploy/vps/docker-compose.yml "$HOST:$DIR/"
 ssh "$HOST" "set -e; cd $DIR; R=www/releases/$SHA; rm -rf \$R; mkdir -p \$R; tar -xzf nardo-$SHA.tgz -C \$R; rm nardo-$SHA.tgz;
   ln -sfn releases/$SHA www/current.tmp && mv -T www/current.tmp www/current;
-  docker compose -p nardo-ecommerce up -d; docker exec nardo-ecommerce-web caddy reload --config /etc/caddy/Caddyfile;
+  docker compose -p nardo-ecommerce up -d; docker restart nardo-ecommerce-web >/dev/null;
   ls -1t www/releases | tail -n +6 | sed 's#^#www/releases/#' | xargs -r rm -rf"
 echo "publicado $SHA"
