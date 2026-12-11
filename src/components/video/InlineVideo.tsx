@@ -38,6 +38,8 @@ interface InlineVideoProps {
   /** Toque no vídeo pausa e retoma; com movimento reduzido ou autoplay bloqueado ele espera esse toque. */
   manual?: boolean;
   label?: string;
+  /** O cliente pediu para ver (ponteiro ou foco em cima): toca mesmo com movimento reduzido. */
+  intent?: boolean;
   /** Capa do primeiro vídeo da dobra: carrega cedo, é o maior elemento da tela. */
   priority?: boolean;
   onSoundBlocked?: () => void;
@@ -53,6 +55,7 @@ export function InlineVideo({
   poster = true,
   manual = false,
   label,
+  intent = false,
   priority = false,
   onSoundBlocked,
   className = "relative h-full w-full",
@@ -87,7 +90,7 @@ export function InlineVideo({
     if (ref.current) ref.current.muted = muted;
   }, [muted]);
 
-  const autoplay = choice === "auto" && !reduced && !blocked;
+  const autoplay = choice === "auto" && (!reduced || intent) && !blocked;
   const shouldPlay = near && visible && gate && (choice === "play" || autoplay);
 
   useEffect(() => {
@@ -149,6 +152,13 @@ export function InlineVideo({
         onPause={() => setPlaying(false)}
         className={`absolute inset-0 h-full w-full ${FIT[fit]} transition-opacity duration-500 ease-[var(--ease-glaze)] ${playing ? "opacity-100" : "opacity-0"}`}
       />
+      {!manual && showPlayIcon ? (
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-cobalt-950/70 text-white backdrop-blur-sm">
+            <Play className="ml-0.5 h-5 w-5 fill-white" />
+          </span>
+        </span>
+      ) : null}
       {manual ? (
         <button
           type="button"
