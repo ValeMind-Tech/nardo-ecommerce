@@ -10,7 +10,7 @@
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "test:static": "node --test scripts/check-static-html.test.mjs",
-    "images": "node scripts/optimize-images.mjs"
+    "images": "node scripts/optimize-images.mjs && node scripts/make-thumbs.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",

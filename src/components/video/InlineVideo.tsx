@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Play } from "lucide-react";
 import type { ProductVideo } from "@/data/videos";
-import { withBasePath } from "@/lib/assets";
+import { responsiveImage, withBasePath } from "@/lib/assets";
 
 export function useMediaQuery(query: string): boolean {
   const subscribe = useCallback(
@@ -38,6 +38,8 @@ interface InlineVideoProps {
   /** Toque no vídeo pausa e retoma; com autoplay bloqueado ele espera esse toque. */
   manual?: boolean;
   label?: string;
+  /** Largura da capa na tela (atributo sizes); sem ele a capa sai sempre na resolução cheia. */
+  sizes?: string;
   /** Capa do primeiro vídeo da dobra: carrega cedo, é o maior elemento da tela. */
   priority?: boolean;
   onSoundBlocked?: () => void;
@@ -54,6 +56,7 @@ export function InlineVideo({
   manual = false,
   label,
   priority = false,
+  sizes,
   onSoundBlocked,
   className = "relative h-full w-full",
 }: InlineVideoProps) {
@@ -125,7 +128,7 @@ export function InlineVideo({
     <div className={className}>
       {poster ? (
         <img
-          src={withBasePath(video.poster)}
+          {...(sizes ? { ...responsiveImage(video.poster, 720), sizes } : { src: withBasePath(video.poster) })}
           alt=""
           loading={priority ? "eager" : "lazy"}
           fetchPriority={priority ? "high" : undefined}

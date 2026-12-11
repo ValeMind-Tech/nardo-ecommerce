@@ -18,8 +18,13 @@ test("/videos chega com a grade de vídeos no HTML, não com um espaço vazio", 
 });
 
 /** URLs distintas pedidas com prioridade alta; o React repete a da <img> num <link rel="preload">. */
+// A mesma imagem pode vir como src, href ou srcset com miniatura; conta a imagem, não o formato.
 const highPriorityUrls = (html) =>
-  new Set([...html.matchAll(/<(?:img|link)[^>]*fetchpriority="high"[^>]*>/gi)].map((m) => m[0].match(/(?:src|href)="([^"]+)"/)[1]));
+  new Set(
+    [...html.matchAll(/<(?:img|link)[^>]*fetchpriority="high"[^>]*>/gi)].map((m) =>
+      m[0].match(/(?:src|href|imagesrcset)="([^" ]+)/i)[1].replace(/-\d+w\.webp$/, ".webp"),
+    ),
+  );
 
 test("a home pede uma única capa com prioridade alta", () => {
   assert.deepEqual([...highPriorityUrls(page("/"))], ["/videos/capa-aparecida.webp"]);

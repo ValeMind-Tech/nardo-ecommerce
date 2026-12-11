@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CATEGORIES } from "@/data/categories";
-import { withBasePath } from "@/lib/assets";
+import { thumbOf, withBasePath } from "@/lib/assets";
 import { filterProducts } from "@/lib/catalog";
 
 /** Uma foto real por departamento: o produto mais relevante, sem repetir a mesma foto em dois quadros. */
@@ -35,7 +35,7 @@ export function CategoryGrid() {
               <span className="flex shrink-0 items-center justify-center bg-[#f5f5f5] self-stretch max-sm:w-16 sm:w-[38%] lg:w-[106px]">
                 {image ? (
                   <img
-                    src={withBasePath(image)}
+                    src={withBasePath(thumbOf(image))}
                     alt=""
                     width={160}
                     height={160}

@@ -6,7 +6,7 @@ import { useCart } from "@/components/cart/CartProvider";
 import { useShopper } from "@/components/shopper/ShopperProvider";
 import { CATEGORY_AFFINITY } from "@/data/affinity";
 import { STORE } from "@/data/store";
-import { withBasePath } from "@/lib/assets";
+import { thumbOf, withBasePath } from "@/lib/assets";
 import { formatBRL, getAllProducts, getProductById } from "@/lib/catalog";
 import { affinityFor, minOrderClosers } from "@/lib/recommend";
 
@@ -36,7 +36,7 @@ export function MinOrderCloser({ className = "" }: { className?: string }) {
         {closers.map(({ product, quantity, total }) => (
           <li key={product.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
             <img
-              src={withBasePath(product.image)}
+              src={withBasePath(thumbOf(product.image))}
               alt=""
               width={48}
               height={48}

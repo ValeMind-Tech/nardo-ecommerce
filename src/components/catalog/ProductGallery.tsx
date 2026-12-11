@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Maximize2, Play, Volume2, VolumeX } from "lucide-react";
 import { InlineVideo, PreviewChip } from "@/components/video/InlineVideo";
 import type { ProductVideo } from "@/data/videos";
-import { withBasePath } from "@/lib/assets";
+import { thumbOf, withBasePath } from "@/lib/assets";
 import { formatDuration, type MediaItem } from "@/lib/videos";
 
 const mediaLabel = (item: MediaItem) => (item.kind === "video" ? "vídeo" : "foto");
@@ -68,7 +68,7 @@ function Thumb({ item }: { item: MediaItem }) {
   }
   return (
     <>
-      <img src={withBasePath(item.video.poster)} alt="" width={56} height={56} className="h-full w-full object-cover" />
+      <img src={withBasePath(thumbOf(item.video.poster))} alt="" width={56} height={56} className="h-full w-full object-cover" />
       <span className="absolute inset-0 flex items-center justify-center bg-black/15">
         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-black/65">
           <Play className="ml-0.5 h-3 w-3 fill-white text-white" aria-hidden="true" />

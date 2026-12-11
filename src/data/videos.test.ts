@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, statSync } from "node:fs";
 import { PRODUCTS } from "./products.ts";
 import { VIDEOS } from "./videos.ts";
+import { thumbOf } from "../lib/assets.ts";
 
 test("every product has exactly one video and ids are unique", () => {
   for (const p of PRODUCTS) {
@@ -43,5 +44,16 @@ test("video posters are WebP files small enough for a phone", () => {
     const file = `public${v.poster}`;
     assert.ok(v.poster.endsWith(".webp"), `${v.id}: ${v.poster}`);
     assert.ok(existsSync(file) && statSync(file).size < MAX_POSTER, `${v.id}: ${file}`);
+  }
+});
+
+/** Cartões de 180 a 240px numa tela 1,75x pedem até ~420px: a miniatura de 480px serve sem baixar a cheia. */
+const MAX_THUMB = 25_000;
+
+test("every photo and poster has a small thumbnail for cards", () => {
+  for (const path of [...PRODUCTS.map((p) => p.image), ...VIDEOS.map((v) => v.poster)]) {
+    const file = `public${thumbOf(path)}`;
+    assert.ok(existsSync(file), `${path}: falta ${file}`);
+    assert.ok(statSync(file).size < MAX_THUMB, `${file} tem ${statSync(file).size} bytes`);
   }
 });

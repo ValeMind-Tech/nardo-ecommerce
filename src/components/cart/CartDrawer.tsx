@@ -7,7 +7,7 @@ import { MinOrderCloser, ReorderLast } from "@/components/cart/CartBoosters";
 import { useCart } from "@/components/cart/CartProvider";
 import { Price } from "@/components/ui/Price";
 import { TesseraMeter } from "@/components/ui/TesseraMeter";
-import { withBasePath } from "@/lib/assets";
+import { thumbOf, withBasePath } from "@/lib/assets";
 import { formatBRL } from "@/lib/catalog";
 
 const PANEL = "bg-white shadow-[0_1px_2px_rgb(0_0_0/0.12)]";
@@ -86,7 +86,7 @@ export function CartDrawer() {
                     aria-hidden="true"
                     className="h-16 w-16 shrink-0 overflow-hidden rounded-[4px] border border-mk-line bg-white"
                   >
-                    <img src={withBasePath(item.image)} alt="" width={64} height={64} className="h-full w-full object-cover" />
+                    <img src={withBasePath(thumbOf(item.image))} alt="" width={64} height={64} className="h-full w-full object-cover" />
                   </Link>
                   <div className="min-w-0 flex-1">
                     <Link

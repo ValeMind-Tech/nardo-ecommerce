@@ -37,7 +37,7 @@ export function ShoppableVideo({ video, product, size = "shelf", priority = fals
 
   return (
     <div className={`group relative aspect-[9/16] overflow-hidden rounded-tile bg-cobalt-950 ${className}`}>
-      <InlineVideo video={video} priority={priority} className="absolute inset-0 transition-transform duration-700 ease-[var(--ease-glaze)] group-hover:scale-[1.03]" />
+      <InlineVideo video={video} priority={priority} sizes="(min-width: 1024px) 300px, 60vw" className="absolute inset-0 transition-transform duration-700 ease-[var(--ease-glaze)] group-hover:scale-[1.03]" />
 
       <Link
         href={`/videos?v=${video.id}`}

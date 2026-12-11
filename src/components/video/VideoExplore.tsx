@@ -9,7 +9,7 @@ import { InlineVideo, PreviewChip } from "@/components/video/InlineVideo";
 import { CATEGORIES } from "@/data/categories";
 import type { Product } from "@/data/products";
 import type { ProductVideo } from "@/data/videos";
-import { withBasePath } from "@/lib/assets";
+import { responsiveImage, thumbOf, withBasePath } from "@/lib/assets";
 import { formatBRL, getProductById } from "@/lib/catalog";
 import { getFeedVideos } from "@/lib/videos";
 
@@ -21,7 +21,7 @@ interface Entry {
 function Avatar({ size = 24 }: { size?: number }) {
   return (
     <img
-      src={withBasePath("/brand/logo-nv.png")}
+      src={withBasePath("/brand/logo-nv.webp")}
       alt=""
       width={size}
       height={size}
@@ -64,7 +64,8 @@ function Tile({ entry, featured = false }: { entry: Entry; featured?: boolean })
         className={`relative block overflow-hidden rounded-lg bg-cobalt-50 ${featured ? "aspect-video" : "aspect-[3/4]"}`}
       >
         <img
-          src={withBasePath(video.poster)}
+          {...(featured ? { src: withBasePath(thumbOf(video.poster)) } : responsiveImage(video.poster, 720))}
+          sizes="(min-width: 640px) 320px, 50vw"
           alt=""
           width={720}
           height={1280}

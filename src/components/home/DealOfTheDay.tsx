@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Price } from "@/components/ui/Price";
-import { withBasePath } from "@/lib/assets";
+import { responsiveImage } from "@/lib/assets";
 import { getAllProducts } from "@/lib/catalog";
 import { discountPct } from "@/lib/recommend";
 
@@ -24,7 +24,8 @@ export function DealOfTheDay({ className = "" }: { className?: string }) {
 
       <Link href={href} className="group mt-3 grid flex-1 grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-4 sm:grid-cols-[12rem_minmax(0,1fr)] lg:mt-4 lg:grid-cols-1 lg:content-start">
         <img
-          src={withBasePath(product.image)}
+          {...responsiveImage(product.image, 800)}
+          sizes="(min-width: 1024px) 272px, 192px"
           alt=""
           width={480}
           height={480}

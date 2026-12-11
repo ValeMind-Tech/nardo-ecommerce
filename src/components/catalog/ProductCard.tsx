@@ -8,7 +8,7 @@ import { useShopper } from "@/components/shopper/ShopperProvider";
 import { Price } from "@/components/ui/Price";
 import { InlineVideo, useMediaQuery } from "@/components/video/InlineVideo";
 import type { Product } from "@/data/products";
-import { withBasePath } from "@/lib/assets";
+import { responsiveImage, withBasePath } from "@/lib/assets";
 import { OPENING_HOURS, saoPauloClock } from "@/lib/hours";
 import { formatDuration, getVideosForProduct } from "@/lib/videos";
 
@@ -66,7 +66,8 @@ export function ProductCard({
     >
       <div className="relative aspect-square overflow-hidden border-b border-mk-line bg-white">
         <img
-          src={withBasePath(product.image)}
+          {...responsiveImage(product.image, 800)}
+          sizes="(min-width: 1024px) 240px, 50vw"
           alt=""
           width={480}
           height={480}
