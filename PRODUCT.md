@@ -49,7 +49,7 @@ Atacado físico consolidado em Aparecida/SP (próximo à Feira Livre e Basílica
 
 ## Evidence on Hand
 
-- Logo oficial do cliente (`public/brand/logo-nv.png`, extraída da imagem enviada removendo o anel de stories do Instagram).
+- Logo oficial do cliente (`media-src/brand/logo-nv.png`; o site usa `public/brand/logo-nv.webp`, extraída da imagem enviada removendo o anel de stories do Instagram).
 - Dados públicos verificados do perfil `@atacado_nardoevera` (endereço, horários, categorias reais, posicionamento e WhatsApp `(12) 99725-7113`).
 - Ausências explícitas que não devem ser inventadas como fato histórico: depoimentos fictícios, CNPJ não informado e tabela oficial completa de SKUs/preços reais (os produtos iniciais do MVP são itens representativos realistas das categorias da loja, claramente configuráveis em `src/data/products.ts`).
 

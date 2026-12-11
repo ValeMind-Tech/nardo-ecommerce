@@ -11,7 +11,7 @@ export function BrandMark({ tone = "light", compact = false }: { tone?: "light" 
       className={`flex min-h-11 shrink-0 items-center gap-2.5 ${dark ? "focus-visible:outline-white" : ""}`}
     >
       <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-black/10">
-        <img src={withBasePath("/brand/logo-nv.png")} alt="" width={36} height={36} className="h-9 w-9 object-contain" />
+        <img src={withBasePath("/brand/logo-nv.webp")} alt="" width={36} height={36} className="h-9 w-9 object-contain" />
       </span>
       <span className={`flex flex-col leading-none ${compact ? "max-sm:hidden" : ""}`}>
         <span className={`text-[11px] font-semibold ${dark ? "text-cobalt-100" : "text-mk-soft"}`}>Atacado</span>
