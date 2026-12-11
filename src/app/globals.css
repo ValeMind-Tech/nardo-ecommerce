@@ -197,6 +197,35 @@ h3 {
   animation: nv-set 420ms var(--ease-glaze) both;
 }
 
+/* Pedido mínimo batido: um reflexo de esmalte atravessa a barra uma vez. */
+@keyframes nv-glint {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.nv-glint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.9) 50%, transparent);
+  animation: nv-glint 700ms var(--ease-glaze) 200ms both;
+}
+
+@keyframes nv-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.nv-rise {
+  animation: nv-rise 300ms var(--ease-glaze) 200ms both;
+}
+
 .nv-shelf-track {
   scrollbar-width: none;
   overscroll-behavior-x: contain;

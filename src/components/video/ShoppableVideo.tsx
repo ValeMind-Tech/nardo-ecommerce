@@ -78,7 +78,7 @@ export function ShoppableVideo({ video, product, size = "shelf", priority = fals
           type="button"
           onClick={() => addItem(product, variant, qty)}
           aria-label={`${addLabel}${qty > 1 ? " de" : ""} ${product.name} ao pedido`}
-          className={`pointer-events-auto relative z-30 flex w-full items-center justify-center gap-1.5 rounded-[4px] bg-white px-3 font-bold text-cobalt-950 transition-colors hover:bg-cobalt-50 active:bg-cobalt-100 ${s.button}`}
+          className={`pointer-events-auto relative z-30 flex w-full items-center justify-center gap-1.5 rounded-[4px] bg-white px-3 font-bold text-cobalt-950 transition-[background-color,transform] duration-150 ease-out hover:bg-cobalt-50 active:scale-[0.97] active:bg-cobalt-100 ${s.button}`}
         >
           <Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
           {addLabel}

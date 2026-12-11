@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
+import { useCart } from "@/components/cart/CartProvider";
 import { STORE } from "@/data/store";
 import { formatBRL } from "@/lib/catalog";
 
@@ -28,6 +30,16 @@ export function TesseraMeter({
   const empty = dark ? "bg-white/20" : "bg-mk-line";
   const on = met ? (dark ? "bg-gold-300" : "bg-mk-deal") : dark ? "bg-cobalt-200" : "bg-cobalt-700";
 
+  // Só anima o que o cliente acabou de somar; a carga do carrinho salvo ao abrir a página não conta.
+  const { hydrated } = useCart();
+  const [seen, setSeen] = useState({ filled, hydrated });
+  const [step, setStep] = useState<{ from: number; reachedMin: boolean; n: number } | null>(null);
+  if (seen.filled !== filled || seen.hydrated !== hydrated) {
+    setSeen({ filled, hydrated });
+    const grew = seen.hydrated && filled > seen.filled;
+    setStep(grew ? { from: seen.filled, reachedMin: filled === SEGMENTS, n: (step?.n ?? 0) + 1 } : null);
+  }
+
   return (
     <div>
       <div
@@ -37,16 +49,24 @@ export function TesseraMeter({
         aria-valuemax={min}
         aria-valuenow={Math.min(subtotal, min)}
         aria-valuetext={met ? "Pedido mínimo atingido" : `Faltam ${formatBRL(missing)}`}
-        className="flex gap-[2px] overflow-hidden rounded-full"
+        className="relative flex gap-[2px] overflow-hidden rounded-full"
       >
-        {Array.from({ length: SEGMENTS }, (_, i) => (
-          <span key={i} className={`${height} flex-1 transition-colors duration-300 ${i < filled ? on : empty}`} />
-        ))}
+        {Array.from({ length: SEGMENTS }, (_, i) => {
+          const fresh = step && i >= step.from && i < filled;
+          return (
+            <span
+              key={fresh ? `${i}-${step.n}` : i}
+              style={fresh ? { animationDelay: `${(i - step.from) * 40}ms` } : undefined}
+              className={`${height} flex-1 transition-colors duration-300 ${i < filled ? on : empty} ${fresh ? "nv-set" : ""}`}
+            />
+          );
+        })}
+        {step?.reachedMin ? <span key={step.n} aria-hidden="true" className="nv-glint" /> : null}
       </div>
       {showLabel ? (
         <p className={`tabular-nums mt-2 text-[13px] leading-[18px] ${dark ? "text-cobalt-100" : "text-mk-soft"}`}>
           {met ? (
-            <span className={`inline-flex items-center gap-1.5 font-semibold ${dark ? "text-gold-300" : "text-mk-deal"}`}>
+            <span className={`inline-flex items-center gap-1.5 font-semibold ${dark ? "text-gold-300" : "text-mk-deal"} ${step?.reachedMin ? "nv-rise" : ""}`}>
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               Pedido mínimo de {formatBRL(min)} atingido
             </span>

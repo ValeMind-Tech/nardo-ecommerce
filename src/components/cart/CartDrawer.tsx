@@ -26,13 +26,21 @@ export function CartDrawer() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, closeCart]);
 
-  if (!isOpen) return null;
-
   const pieces = `${totalUnits} ${totalUnits === 1 ? "peça" : "peças"}`;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/50" role="dialog" aria-modal="true" aria-labelledby="carrinho-titulo" onClick={closeCart}>
-      <div className="flex h-full w-full max-w-md flex-col bg-mk-ground shadow-[-8px_0_24px_-12px_rgb(0_0_0/0.4)]" onClick={(e) => e.stopPropagation()}>
+    <div
+      className={`fixed inset-0 z-50 flex justify-end duration-200 ${isOpen ? "visible bg-black/50 transition-[background-color]" : "invisible bg-black/0 transition-[background-color,visibility]"}`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="carrinho-titulo"
+      inert={!isOpen}
+      onClick={closeCart}
+    >
+      <div
+        className={`flex h-full w-full max-w-md flex-col bg-mk-ground shadow-[-8px_0_24px_-12px_rgb(0_0_0/0.4)] transition-transform ease-[var(--ease-glaze)] ${isOpen ? "translate-x-0 duration-300" : "translate-x-full duration-200"}`}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-mk-line bg-white pl-4 pr-2">
           <h2 id="carrinho-titulo" className="text-[18px] font-semibold text-mk-ink">
             Carrinho <span className="tabular-nums text-[14px] font-normal text-mk-soft">({pieces})</span>

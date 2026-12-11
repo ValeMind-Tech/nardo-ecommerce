@@ -146,7 +146,7 @@ function FeedItem({
             <button
               type="button"
               onClick={() => addItem(product, variant, qty)}
-              className="flex h-12 flex-1 items-center justify-center rounded-tile bg-gold-500 px-4 text-[15px] font-bold text-cobalt-950 shadow-[inset_0_1px_0_rgb(255_255_255/0.35)] transition-colors hover:bg-gold-300"
+              className="flex h-12 flex-1 items-center justify-center rounded-tile bg-gold-500 px-4 text-[15px] font-bold text-cobalt-950 shadow-[inset_0_1px_0_rgb(255_255_255/0.35)] transition-[background-color,transform] duration-150 ease-out hover:bg-gold-300 active:scale-[0.97]"
             >
               Adicionar ao pedido
             </button>
