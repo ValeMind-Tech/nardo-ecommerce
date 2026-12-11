@@ -1,105 +1,152 @@
 "use client";
 
 import Link from "next/link";
-import { Plus, ShoppingBag } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Check, Heart, Play, Plus } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
+import { useShopper } from "@/components/shopper/ShopperProvider";
+import { Price } from "@/components/ui/Price";
+import { InlineVideo, useMediaQuery } from "@/components/video/InlineVideo";
 import type { Product } from "@/data/products";
-import { withBasePath } from "@/lib/assets";
-import { formatBRL, getCategoryBySlug } from "@/lib/catalog";
+import { responsiveImage, withBasePath } from "@/lib/assets";
+import { OPENING_HOURS, saoPauloClock } from "@/lib/hours";
+import { formatDuration, getVideosForProduct } from "@/lib/videos";
 
-export function ProductCard({ product }: { product: Product }) {
+const noSubscribe = () => () => {};
+/** Depois do fechamento a retirada de verdade é no dia seguinte; o HTML estático sai com "hoje". */
+function pickupDay(): "hoje" | "amanhã" {
+  const { day, hour } = saoPauloClock(new Date());
+  return hour < OPENING_HOURS[day].close ? "hoje" : "amanhã";
+}
+
+/**
+ * Card de anúncio no padrão de marketplace. `frame="panel"` é o card solto sobre o chão cinza;
+ * `frame="flat"` é o card dentro de um painel branco (prateleira), sem sombra própria em repouso.
+ */
+export function ProductCard({
+  product,
+  compact = false,
+  eager = false,
+  frame = "panel",
+}: {
+  product: Product;
+  compact?: boolean;
+  eager?: boolean;
+  frame?: "panel" | "flat";
+}) {
   const { addItem } = useCart();
-  const category = getCategoryBySlug(product.categorySlug);
-  const defaultVariant = product.variants[0] ?? "Padrão";
+  const { saved, toggleSaved } = useShopper();
+  const isSaved = saved.includes(product.id);
+  const href = `/produto/${product.slug}`;
+  const video = getVideosForProduct(product.id)[0];
+  const canHover = useMediaQuery("(hover: hover) and (pointer: fine)");
+  const [engaged, setEngaged] = useState(false);
+  const pickup = useSyncExternalStore(noSubscribe, pickupDay, () => "hoje");
+  const [added, setAdded] = useState(false);
+  const addedTimer = useRef<number | undefined>(undefined);
 
-  const discountPct = product.compareAtPrice
-    ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
-    : 0;
+  useEffect(() => () => window.clearTimeout(addedTimer.current), []);
+
+  function quickAdd() {
+    addItem(product, product.variants[0] ?? "Padrão", 1);
+    setAdded(true);
+    window.clearTimeout(addedTimer.current);
+    addedTimer.current = window.setTimeout(() => setAdded(false), 1600);
+  }
+
+  const resting = frame === "panel" ? "shadow-[0_1px_2px_rgb(0_0_0/0.12)]" : "";
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-xl border border-[#dce4f0] bg-white transition-all duration-200 hover:-translate-y-0.5 hover:border-[#164bb8]/40 hover:shadow-[0_12px_28px_-14px_rgba(11,31,75,0.22)]">
-      <Link
-        href={`/produto/${product.slug}`}
-        className="relative aspect-square w-full overflow-hidden bg-[#f3f5f9]"
-      >
+    <article
+      className={`group relative flex w-full flex-col overflow-hidden rounded-[6px] bg-white transition-shadow duration-300 hover:shadow-[0_7px_16px_rgb(0_0_0/0.1)] ${resting}`}
+      onPointerEnter={() => setEngaged(true)}
+      onPointerLeave={() => setEngaged(false)}
+      onFocus={() => setEngaged(true)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setEngaged(false)}
+    >
+      <div className="relative aspect-square overflow-hidden border-b border-mk-line bg-white">
         <img
-          src={withBasePath(product.image)}
-          alt={product.name}
-          loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04]"
+          {...responsiveImage(product.image, 800)}
+          sizes="(min-width: 1024px) 240px, 50vw"
+          alt=""
+          width={480}
+          height={480}
+          loading={eager ? "eager" : "lazy"}
+          className="h-full w-full object-cover"
         />
-        <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-1.5">
-          {product.badge ? (
-            <span
-              className={`rounded-md px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${
-                product.badge === "Oferta"
-                  ? "bg-[#f5c400] text-[#0b1f4b]"
-                  : product.badge === "Mais Vendido"
-                    ? "bg-[#0b1f4b] text-[#e8c563]"
-                    : "bg-[#164bb8] text-white"
-              }`}
-            >
-              {product.badge}
+        {video ? (
+          <>
+            <InlineVideo video={video} poster={false} gate={!canHover || engaged} className="absolute inset-0" />
+            <span className="tabular-nums pointer-events-none absolute bottom-2 left-2 flex items-center gap-1 rounded-[4px] bg-cobalt-950/80 py-1 pl-1.5 pr-2 text-[11px] font-bold leading-none text-white backdrop-blur-sm">
+              <Play className="h-3 w-3 fill-white" aria-hidden="true" />
+              {video.source === "preview" ? "Prévia " : ""}
+              {formatDuration(video.durationSec)}
             </span>
-          ) : null}
-          {discountPct >= 15 ? (
-            <span className="tabular-nums rounded-md bg-white/95 px-2 py-1 text-[11px] font-bold text-[#0b1f4b] shadow-xs">
-              -{discountPct}%
-            </span>
-          ) : null}
-        </div>
-      </Link>
+          </>
+        ) : null}
+      </div>
 
-      <div className="flex flex-1 flex-col p-4">
-        <div className="flex items-center justify-between gap-2 text-xs text-[#475569]">
-          <span className="truncate font-medium">{category?.shortName ?? "Atacado"}</span>
-          <span className="tabular-nums shrink-0 text-[11px] text-[#475569]">{product.sku}</span>
-        </div>
+      <div className={`flex flex-1 flex-col ${compact ? "gap-1.5 px-3 pb-3.5 pt-3" : "gap-2 px-3 pb-3.5 pt-3 sm:px-4 sm:pb-4 sm:pt-3.5"}`}>
+        {product.badge === "Mais Vendido" ? (
+          <span className="self-start rounded-[3px] bg-mk-hot px-1.5 py-[3px] text-[11px] font-bold leading-none text-white">
+            MAIS VENDIDO
+          </span>
+        ) : product.badge ? (
+          <span className="self-start rounded-[3px] bg-mk-action-tint px-1.5 py-[3px] text-[11px] font-semibold leading-none text-cobalt-700">
+            {product.badge}
+          </span>
+        ) : null}
 
-        <h3 className="mt-1.5 line-clamp-2 text-[15px] font-bold leading-snug text-[#0b1f4b]">
+        <h3 className="line-clamp-2 text-[14px] font-normal leading-[18px] text-mk-ink">
           <Link
-            href={`/produto/${product.slug}`}
-            className="transition hover:text-[#164bb8]"
+            href={href}
+            className="outline-none after:absolute after:inset-0 after:z-[1] after:rounded-[6px] after:content-[''] focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-cobalt-700"
           >
             {product.name}
+            {video ? <span className="sr-only">{video.source === "preview" ? ", com vídeo de prévia" : ", com vídeo"}</span> : null}
           </Link>
         </h3>
 
-        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#475569]">
-          {product.shortDescription}
-        </p>
-
-        <div className="mt-auto pt-4">
-          <div className="flex items-baseline gap-2">
-            <span className="tabular-nums font-display text-2xl font-extrabold leading-none text-[#0b1f4b]">
-              {formatBRL(product.price)}
-            </span>
-            {product.compareAtPrice ? (
-              <span className="tabular-nums text-xs font-medium text-[#475569] line-through">
-                {formatBRL(product.compareAtPrice)}
-              </span>
-            ) : null}
-          </div>
-          <p className="mt-0.5 text-xs font-medium text-[#475569]">{product.unitLabel}</p>
-
-          <div className="mt-3.5 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => addItem(product, defaultVariant, 1)}
-              className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#164bb8] px-3 text-xs font-bold uppercase tracking-wide text-white transition hover:bg-[#103a94]"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Adicionar
-            </button>
-            <Link
-              href={`/produto/${product.slug}`}
-              aria-label={`Ver detalhes de ${product.name}`}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#c2d0e6] text-[#0b1f4b] transition hover:border-[#164bb8] hover:bg-[#e9f0fd] hover:text-[#164bb8]"
-            >
-              <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </div>
+        <div className="mt-auto pt-0.5">
+          <Price value={product.price} compareAt={product.compareAtPrice} size={compact ? "sm" : "md"} />
+          <p className="mt-1 text-[12px] leading-4 text-mk-soft">{product.unitLabel}</p>
+          {product.inStock ? (
+            <p className="mt-1.5 text-[12px] font-semibold leading-4 text-mk-deal sm:text-[13px]">Retire {pickup} em Aparecida</p>
+          ) : null}
         </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => toggleSaved(product.id)}
+        aria-pressed={isSaved}
+        aria-label={isSaved ? `Tirar ${product.name} da minha lista` : `Salvar ${product.name} na minha lista`}
+        className="absolute right-1 top-1 z-[2] flex h-11 w-11 items-center justify-center rounded-full text-cobalt-700 transition-transform active:scale-90"
+      >
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/0.2)]">
+          <Heart className={`h-4 w-4 ${isSaved ? "fill-cobalt-700" : ""}`} aria-hidden="true" />
+        </span>
+      </button>
+
+      {/* Fica no canto da foto: o card inteiro é link, só o "+" e o coração ficam acima dele. */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[2] aspect-square">
+        <button
+          type="button"
+          onClick={quickAdd}
+          aria-label={`Adicionar ${product.name} ao pedido`}
+          className="pointer-events-auto absolute bottom-1 right-1 flex h-11 w-11 items-center justify-center rounded-full"
+        >
+          <span
+            className={`flex h-9 w-9 items-center justify-center rounded-full text-white shadow-[0_1px_4px_rgb(0_0_0/0.25)] transition-colors ${
+              added ? "bg-mk-deal" : "bg-cobalt-700 hover:bg-cobalt-800 active:bg-cobalt-900"
+            }`}
+          >
+            {added ? <Check className="h-5 w-5" aria-hidden="true" /> : <Plus className="h-5 w-5" aria-hidden="true" />}
+          </span>
+        </button>
+        <span className="sr-only" role="status">
+          {added ? `${product.name} adicionado ao pedido` : ""}
+        </span>
       </div>
     </article>
   );

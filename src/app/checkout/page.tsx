@@ -1,24 +1,17 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import {
-  ArrowLeft,
-  Check,
-  CheckCircle2,
-  Copy,
-  MessageCircle,
-  Minus,
-  Plus,
-  ShoppingBag,
-  Store,
-  Trash2,
-  Truck,
-} from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, Copy, MessageCircle, Minus, Plus, ShoppingBag, Store, Tag, Truck, Package, X } from "lucide-react";
+import { MinOrderCloser } from "@/components/cart/CartBoosters";
 import { useCart } from "@/components/cart/CartProvider";
+import { useShopper } from "@/components/shopper/ShopperProvider";
+import { Price } from "@/components/ui/Price";
+import { TesseraMeter } from "@/components/ui/TesseraMeter";
 import { STORE } from "@/data/store";
 import { withBasePath } from "@/lib/assets";
 import { formatBRL } from "@/lib/catalog";
+import { applyPromo, type PromoResult } from "@/lib/promo";
 import {
   buildOrderSummaryText,
   buildWhatsAppUrl,
@@ -26,9 +19,101 @@ import {
   type PaymentPreference,
 } from "@/lib/whatsapp";
 
+const PANEL = "bg-white shadow-[0_1px_2px_rgb(0_0_0/0.12)] sm:rounded-[6px]";
+const FIELD =
+  "mt-1.5 h-12 w-full rounded-[4px] border border-mk-soft/80 bg-white px-3.5 text-[16px] text-mk-ink placeholder:text-mk-soft focus:border-cobalt-700 focus:outline-none focus:ring-1 focus:ring-cobalt-700";
+const LABEL = "block text-[14px] font-semibold text-mk-ink";
+
+const FULFILLMENT: Array<{ id: FulfillmentMethod; title: string; desc: string; icon: typeof Store }> = [
+  { id: "retirada", title: "Retirar na loja", desc: "Rua Felipe Pedroso, 130, Aparecida/SP. Aberta todos os dias.", icon: Store },
+  { id: "delivery", title: "Delivery", desc: "Aparecida e Guaratinguetá", icon: Truck },
+  { id: "envio", title: "Envio para outra cidade", desc: "Frete sob consulta no WhatsApp", icon: Package },
+];
+const PAYMENTS: PaymentPreference[] = ["Pix", "Cartão", "Dinheiro", "A combinar"];
+
+/** Caixa de cupom: o resultado vem calculado de fora, a caixa só coleta o código e mostra o estado. */
+function CouponBox({ result, onApply, onRemove }: { result: PromoResult; onApply: (code: string) => void; onRemove: () => void }) {
+  const [draft, setDraft] = useState("");
+
+  if (result.status === "applied") {
+    return (
+      <div className="mt-3 flex items-center gap-2.5 rounded-[4px] border border-mk-deal/30 bg-mk-deal/[0.06] px-3 py-2.5">
+        <Tag className="h-4 w-4 shrink-0 text-mk-deal" aria-hidden="true" />
+        <p className="min-w-0 flex-1 text-[14px] leading-5 text-mk-ink" role="status">
+          <strong className="font-semibold">{result.promo.code}</strong> aplicado
+          <span className="block text-[13px] text-mk-soft">{result.promo.label}</span>
+        </p>
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Remover cupom ${result.promo.code}`}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-mk-soft transition-colors hover:bg-white hover:text-mk-ink"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+    );
+  }
+
+  const message =
+    result.status === "unknown"
+      ? "Cupom não encontrado. Confira o código."
+      : result.status === "below-min"
+        ? `Este cupom vale a partir de ${formatBRL(result.promo.minSubtotal ?? 0)}. Faltam ${formatBRL(result.missing)} em produtos.`
+        : "";
+
+  return (
+    <form
+      className="mt-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onApply(draft);
+      }}
+    >
+      <label htmlFor="coupon" className="block text-[14px] font-semibold text-mk-ink">
+        Cupom de desconto
+      </label>
+      <div className="mt-1.5 flex gap-2">
+        <input
+          id="coupon"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Digite o código"
+          autoCapitalize="characters"
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={message ? true : undefined}
+          aria-describedby={message ? "coupon-msg" : undefined}
+          className="h-11 min-w-0 flex-1 rounded-[4px] border border-mk-soft/80 bg-white px-3 text-[16px] uppercase text-mk-ink placeholder:normal-case placeholder:text-mk-soft focus:border-cobalt-700 focus:outline-none focus:ring-1 focus:ring-cobalt-700"
+        />
+        <button
+          type="submit"
+          className="h-11 shrink-0 rounded-[4px] border border-cobalt-700 px-4 text-[14px] font-semibold text-cobalt-700 transition-colors hover:bg-mk-action-tint"
+        >
+          Aplicar
+        </button>
+      </div>
+      {message ? (
+        <p id="coupon-msg" role="status" className="mt-1.5 text-[13px] text-brick-600">
+          {message}
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
+function Panel({ title, children, className = "" }: { title: string; children: ReactNode; className?: string }) {
+  return (
+    <section className={`${PANEL} p-4 sm:p-6 ${className}`}>
+      <h2 className="text-[18px] font-semibold leading-6 text-mk-ink">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
 export default function CheckoutPage() {
-  const { items, subtotal, totalUnits, updateQuantity, removeItem, clearCart, hydrated } =
-    useCart();
+  const { items, subtotal, totalUnits, updateQuantity, removeItem, clearCart, hydrated } = useCart();
+  const { recordOrder } = useShopper();
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -39,9 +124,12 @@ export default function CheckoutPage() {
   const [error, setError] = useState("");
   const [submittedSummary, setSubmittedSummary] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [couponCode, setCouponCode] = useState("");
+  const coupon = applyPromo(couponCode, subtotal);
+  const total = coupon.status === "applied" ? coupon.total : subtotal;
 
   const meetsMin = subtotal >= STORE.wholesaleMinOrder;
-  const missingForMin = Math.max(0, STORE.wholesaleMinOrder - subtotal);
+  const pieces = `${totalUnits} ${totalUnits === 1 ? "peça" : "peças"}`;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -51,24 +139,24 @@ export default function CheckoutPage() {
     }
     if (!name.trim()) {
       setError("Informe seu nome ou o nome da sua loja para identificarmos o pedido.");
+      document.getElementById("customer-name")?.focus();
       return;
     }
     if (phone.replace(/\D/g, "").length < 10) {
       setError("Informe um WhatsApp válido com DDD (ex.: 12 99999-9999) para retorno.");
+      document.getElementById("customer-phone")?.focus();
       return;
     }
 
     setError("");
-    const summary = buildOrderSummaryText(items, {
-      name,
-      phone,
-      city,
-      fulfillment,
-      payment,
-      notes,
-    });
+    const summary = buildOrderSummaryText(
+      items,
+      { name, phone, city, fulfillment, payment, notes },
+      coupon.status === "applied" ? { code: coupon.promo.code, discount: coupon.discount } : undefined,
+    );
     setSubmittedSummary(summary);
     window.open(buildWhatsAppUrl(summary), "_blank", "noopener,noreferrer");
+    recordOrder(items.map(({ productId, variant, quantity }) => ({ productId, variant, quantity })));
   }
 
   async function handleCopy() {
@@ -78,110 +166,92 @@ export default function CheckoutPage() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      // Clipboard blocked in non-secure contexts
+      // A área de transferência é bloqueada fora de contexto seguro (http sem localhost).
     }
   }
 
   if (!hydrated) {
     return (
-      <div className="nv-container py-16">
-        <div className="h-40 animate-pulse rounded-2xl bg-[#eef2f8]" />
+      <div className="mx-auto max-w-[80rem] px-4 py-8 sm:px-8">
+        <div className="h-40 animate-pulse rounded-[6px] bg-white/70" />
       </div>
     );
   }
 
   if (items.length === 0 && !submittedSummary) {
     return (
-      <div className="nv-container py-16">
-        <div className="mx-auto max-w-lg rounded-2xl border border-[#dce4f0] bg-white p-10 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#e9f0fd] text-[#164bb8]">
+      <div className="mx-auto max-w-[80rem] py-6 sm:px-8 sm:py-12">
+        <div className={`${PANEL} mx-auto max-w-lg px-6 py-10 text-center`}>
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-mk-action-tint text-cobalt-700">
             <ShoppingBag className="h-6 w-6" aria-hidden="true" />
           </div>
-          <h1 className="mt-4 font-display text-3xl font-extrabold uppercase text-[#0b1f4b]">
-            Seu carrinho está vazio
-          </h1>
-          <p className="mt-2 text-sm text-[#475569]">
-            Escolha os itens no catálogo do Atacado Nardo e Vera para gerar seu pedido formatado no
-            WhatsApp.
+          <h1 className="mt-4 text-[22px] font-semibold text-mk-ink">Seu carrinho está vazio</h1>
+          <p className="mt-2 text-[14px] text-mk-soft">
+            Escolha os itens no catálogo para gerar o pedido pronto no WhatsApp da loja.
           </p>
           <Link
             href="/catalogo"
-            className="mt-6 inline-flex h-11 items-center gap-2 rounded-lg bg-[#164bb8] px-6 text-sm font-bold text-white transition hover:bg-[#103a94]"
+            className="mt-6 inline-flex h-12 items-center rounded-[4px] bg-cobalt-700 px-6 text-[15px] font-semibold text-white transition-colors hover:bg-cobalt-800"
           >
             Ir para o catálogo
           </Link>
         </div>
+        <MinOrderCloser className="mx-auto mt-3 max-w-lg sm:rounded-[6px]" />
       </div>
     );
   }
 
   return (
-    <div className="nv-container py-8 sm:py-12">
-      <Link
-        href="/catalogo"
-        className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#164bb8] transition hover:text-[#103a94]"
-      >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        Voltar ao catálogo
-      </Link>
-
-      <div className="mt-4 border-b border-[#dce4f0] pb-6">
-        <h1 className="font-display text-4xl font-extrabold uppercase text-[#0b1f4b] sm:text-5xl">
-          Finalizar Pedido no WhatsApp
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm text-[#334155] sm:text-base">
-          Preencha seus dados abaixo. Não há cobrança online: enviaremos sua lista pronta para o
-          WhatsApp{" "}
-          <strong className="tabular-nums text-[#0b1f4b]">{STORE.whatsappDisplay}</strong> confirmar
-          estoque e pagamento.
+    <div className="mx-auto max-w-[80rem] pb-8 sm:px-[clamp(1.25rem,3vw,2rem)]">
+      <div className="px-4 pt-3 sm:px-0 sm:pt-4">
+        <Link
+          href="/catalogo"
+          className="-ml-1 inline-flex min-h-11 items-center gap-1.5 px-1 text-[14px] font-semibold text-cobalt-700 hover:underline"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Continuar comprando
+        </Link>
+        <h1 className="mt-1 text-[22px] font-semibold leading-7 text-mk-ink sm:text-[24px]">Finalizar pedido</h1>
+        <p className="mt-1 max-w-2xl text-[14px] text-mk-soft">
+          Sem cobrança online. A lista vai pronta para o WhatsApp{" "}
+          <strong className="tabular-nums font-semibold text-mk-ink">{STORE.whatsappDisplay}</strong>, que confirma estoque e
+          pagamento.
         </p>
       </div>
 
       {submittedSummary ? (
-        <div className="mt-8 rounded-2xl border-2 border-[#15803d] bg-white p-6 sm:p-8">
+        <section className={`${PANEL} mt-4 border-t-4 border-mk-deal p-4 sm:p-6`} aria-live="polite">
           <div className="flex items-start gap-3">
-            <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-[#15803d]" aria-hidden="true" />
+            <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-mk-deal" aria-hidden="true" />
             <div>
-              <h2 className="font-display text-2xl font-extrabold uppercase text-[#0b1f4b]">
-                Pedido pronto para envio no WhatsApp
-              </h2>
-              <p className="mt-1 text-sm text-[#334155]">
-                Se o WhatsApp não abriu automaticamente no seu aparelho, clique no botão abaixo ou
-                copie o resumo para colar na conversa.
+              <h2 className="text-[18px] font-semibold text-mk-ink">Pedido pronto para envio no WhatsApp</h2>
+              <p className="mt-1 text-[14px] text-mk-soft">
+                Se o WhatsApp não abriu no seu aparelho, toque no botão abaixo ou copie o resumo para colar na conversa.
               </p>
             </div>
           </div>
 
-          <pre className="mt-5 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#dce4f0] bg-[#f8fafc] p-4 font-mono text-xs leading-relaxed text-[#0b1f4b]">
+          <pre className="mt-4 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-[4px] border border-mk-line bg-mk-ground/50 p-4 font-mono text-[12px] leading-relaxed text-mk-ink">
             {submittedSummary}
           </pre>
 
-          <div className="mt-5 flex flex-wrap gap-3">
+          <div className="mt-4 flex flex-wrap gap-2">
             <a
               href={buildWhatsAppUrl(submittedSummary)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#15803d] px-5 text-sm font-bold text-white transition hover:bg-[#166534]"
+              className="inline-flex h-12 items-center gap-2 rounded-[4px] bg-whatsapp px-5 text-[15px] font-semibold text-white transition-colors hover:bg-whatsapp-dark"
             >
-              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+              <MessageCircle className="h-5 w-5" aria-hidden="true" />
               Abrir WhatsApp agora
             </a>
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex h-11 items-center gap-2 rounded-lg border border-[#c2d0e6] bg-white px-4 text-sm font-semibold text-[#0b1f4b] transition hover:bg-[#eef2f8]"
+              className="inline-flex h-12 items-center gap-2 rounded-[4px] bg-mk-action-tint px-4 text-[15px] font-semibold text-cobalt-700 transition-colors hover:bg-cobalt-100"
             >
-              {copied ? (
-                <>
-                  <Check className="h-4 w-4 text-[#15803d]" aria-hidden="true" />
-                  Resumo copiado
-                </>
-              ) : (
-                <>
-                  <Copy className="h-4 w-4" aria-hidden="true" />
-                  Copiar resumo
-                </>
-              )}
+              {copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+              {copied ? "Resumo copiado" : "Copiar resumo"}
             </button>
             <button
               type="button"
@@ -189,265 +259,241 @@ export default function CheckoutPage() {
                 clearCart();
                 setSubmittedSummary(null);
               }}
-              className="inline-flex h-11 items-center rounded-lg px-4 text-sm font-semibold text-[#475569] transition hover:text-[#0b1f4b]"
+              className="inline-flex h-12 items-center rounded-[4px] px-3 text-[14px] font-semibold text-cobalt-700 hover:underline"
             >
               Limpar carrinho e fazer novo pedido
             </button>
           </div>
-        </div>
+        </section>
       ) : null}
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-12">
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-6 lg:col-span-7" noValidate>
-          <div className="rounded-2xl border border-[#dce4f0] bg-white p-6">
-            <h2 className="font-display text-2xl font-bold uppercase text-[#0b1f4b]">
-              Seus Dados
-            </h2>
-
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+      <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-4">
+        <div className="space-y-3">
+        <form id="checkout-form" onSubmit={handleSubmit} noValidate className="space-y-3">
+          <Panel title="Seus dados">
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <label htmlFor="customer-name" className="block text-sm font-semibold text-[#0b1f4b]">
-                  Nome ou nome da loja *
+                <label htmlFor="customer-name" className={LABEL}>
+                  Nome ou nome da loja <span className="font-normal text-mk-soft">(obrigatório)</span>
                 </label>
                 <input
                   id="customer-name"
                   type="text"
                   required
+                  autoComplete="name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ex.: Maria Silva / Loja Central"
-                  className="mt-1.5 h-11 w-full rounded-lg border border-[#c2d0e6] bg-[#f8fafc] px-3.5 text-sm text-[#0b1f4b] placeholder:text-[#475569] focus:border-[#164bb8] focus:bg-white focus:outline-none"
+                  className={FIELD}
                 />
               </div>
-
               <div>
-                <label htmlFor="customer-phone" className="block text-sm font-semibold text-[#0b1f4b]">
-                  WhatsApp com DDD *
+                <label htmlFor="customer-phone" className={LABEL}>
+                  WhatsApp com DDD <span className="font-normal text-mk-soft">(obrigatório)</span>
                 </label>
                 <input
                   id="customer-phone"
                   type="tel"
                   required
+                  autoComplete="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="(12) 99999-9999"
-                  className="mt-1.5 h-11 w-full rounded-lg border border-[#c2d0e6] bg-[#f8fafc] px-3.5 text-sm text-[#0b1f4b] placeholder:text-[#475569] focus:border-[#164bb8] focus:bg-white focus:outline-none"
+                  className={FIELD}
                 />
               </div>
-
               <div>
-                <label htmlFor="customer-city" className="block text-sm font-semibold text-[#0b1f4b]">
-                  Cidade / Bairro
+                <label htmlFor="customer-city" className={LABEL}>
+                  Cidade e bairro
                 </label>
                 <input
                   id="customer-city"
                   type="text"
+                  autoComplete="address-level2"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  placeholder="Ex.: Aparecida - Centro"
-                  className="mt-1.5 h-11 w-full rounded-lg border border-[#c2d0e6] bg-[#f8fafc] px-3.5 text-sm text-[#0b1f4b] placeholder:text-[#475569] focus:border-[#164bb8] focus:bg-white focus:outline-none"
+                  placeholder="Ex.: Aparecida, Centro"
+                  className={FIELD}
                 />
               </div>
             </div>
-          </div>
+          </Panel>
 
-          <div className="rounded-2xl border border-[#dce4f0] bg-white p-6">
-            <h2 className="font-display text-2xl font-bold uppercase text-[#0b1f4b]">
-              Retirada ou Entrega
-            </h2>
+          <Panel title="Forma de entrega">
+            <fieldset className="mt-3">
+              <legend className="sr-only">Forma de entrega</legend>
+              <div className="overflow-hidden rounded-[6px] border border-mk-line">
+                {FULFILLMENT.map((option) => {
+                  const Icon = option.icon;
+                  return (
+                    <label
+                      key={option.id}
+                      className="flex min-h-16 items-center gap-3 border-b border-mk-line px-4 py-3 last:border-b-0 has-[:checked]:bg-mk-action-tint/60 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-cobalt-700"
+                    >
+                      <input
+                        type="radio"
+                        name="fulfillment"
+                        value={option.id}
+                        checked={fulfillment === option.id}
+                        onChange={() => setFulfillment(option.id)}
+                        className="h-5 w-5 shrink-0 accent-cobalt-700 focus-visible:outline-none"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[15px] font-semibold text-mk-ink">{option.title}</span>
+                        <span className={`block text-[13px] ${option.id === "envio" ? "text-mk-soft" : "font-semibold text-mk-deal"}`}>
+                          {option.desc}
+                        </span>
+                      </span>
+                      <Icon className="h-5 w-5 shrink-0 text-mk-soft" aria-hidden="true" />
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          </Panel>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              {[
-                {
-                  id: "retirada" as const,
-                  title: "Retirar na Loja",
-                  desc: "Rua Felipe Pedroso, 130 (Aparecida/SP)",
-                  icon: Store,
-                },
-                {
-                  id: "delivery" as const,
-                  title: "Delivery Regional",
-                  desc: "Aparecida e Guaratinguetá",
-                  icon: Truck,
-                },
-                {
-                  id: "envio" as const,
-                  title: "Envio / Frete",
-                  desc: "Outras cidades (consultar)",
-                  icon: ShoppingBag,
-                },
-              ].map((option) => {
-                const Icon = option.icon;
-                const active = fulfillment === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    onClick={() => setFulfillment(option.id)}
-                    className={`flex flex-col items-start rounded-xl border p-4 text-left transition ${
-                      active
-                        ? "border-[#164bb8] bg-[#e9f0fd] text-[#0b1f4b]"
-                        : "border-[#c2d0e6] bg-white text-[#334155] hover:border-[#164bb8]"
-                    }`}
-                  >
-                    <Icon
-                      className={`h-5 w-5 ${active ? "text-[#164bb8]" : "text-[#475569]"}`}
-                      aria-hidden="true"
-                    />
-                    <span className="mt-2.5 text-sm font-bold text-[#0b1f4b]">{option.title}</span>
-                    <span className="mt-0.5 text-xs text-[#475569]">{option.desc}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-6">
-              <p className="text-sm font-semibold text-[#0b1f4b]">
-                Forma de pagamento preferida (combinada no WhatsApp)
-              </p>
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                {(["Pix", "Cartão", "Dinheiro", "A combinar"] as PaymentPreference[]).map((opt) => (
-                  <button
+          <Panel title="Pagamento">
+            <fieldset className="mt-1">
+              <legend className="text-[14px] text-mk-soft">Forma preferida, combinada no WhatsApp ou na loja</legend>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {PAYMENTS.map((opt) => (
+                  <label
                     key={opt}
-                    type="button"
-                    onClick={() => setPayment(opt)}
-                    className={`h-10 rounded-lg border px-4 text-sm font-semibold transition ${
-                      payment === opt
-                        ? "border-[#164bb8] bg-[#164bb8] text-white"
-                        : "border-[#c2d0e6] bg-white text-[#0b1f4b] hover:border-[#164bb8]"
-                    }`}
+                    className="inline-flex min-h-11 items-center rounded-[4px] border border-mk-soft/50 bg-white px-4 text-[14px] font-medium text-mk-ink transition-colors hover:border-cobalt-700 has-[:checked]:border-cobalt-700 has-[:checked]:text-cobalt-700 has-[:checked]:shadow-[inset_0_0_0_1px_var(--color-cobalt-700)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt-700"
                   >
+                    <input
+                      type="radio"
+                      name="payment"
+                      value={opt}
+                      checked={payment === opt}
+                      onChange={() => setPayment(opt)}
+                      className="sr-only"
+                    />
                     {opt}
-                  </button>
+                  </label>
                 ))}
               </div>
-            </div>
+            </fieldset>
+            <label htmlFor="customer-notes" className={`${LABEL} mt-5`}>
+              Observações <span className="font-normal text-mk-soft">(modelos de celular, cores, horário de retirada)</span>
+            </label>
+            <textarea
+              id="customer-notes"
+              rows={3}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Ex.: Nas películas 3D separar 5 para iPhone 14 e 5 para Samsung A55."
+              className={`${FIELD} h-auto py-3`}
+            />
+          </Panel>
+        </form>
+        {meetsMin ? null : <MinOrderCloser className="sm:rounded-[6px]" />}
+        </div>
 
-            <div className="mt-6">
-              <label htmlFor="customer-notes" className="block text-sm font-semibold text-[#0b1f4b]">
-                Observações do pedido (modelos de celular, cores, horário de retirada)
-              </label>
-              <textarea
-                id="customer-notes"
-                rows={3}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Ex.: Nas películas 3D separar 5 para iPhone 14 e 5 para Samsung A55."
-                className="mt-1.5 w-full rounded-lg border border-[#c2d0e6] bg-[#f8fafc] p-3.5 text-sm text-[#0b1f4b] placeholder:text-[#475569] focus:border-[#164bb8] focus:bg-white focus:outline-none"
-              />
+        <aside aria-labelledby="resumo-titulo" className={`${PANEL} p-4 sm:p-6 lg:sticky lg:top-32`}>
+          <h2 id="resumo-titulo" className="text-[18px] font-semibold leading-6 text-mk-ink">
+            Resumo do pedido
+          </h2>
+
+          <ul className="mt-3 divide-y divide-mk-line border-y border-mk-line" aria-label="Itens do pedido">
+            {items.map((item) => (
+              <li key={`${item.productId}-${item.variant}`} className="flex gap-3 py-3">
+                <img
+                  src={withBasePath(item.image)}
+                  alt=""
+                  width={56}
+                  height={56}
+                  className="h-14 w-14 shrink-0 rounded-[4px] border border-mk-line object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="line-clamp-2 text-[14px] leading-[18px] text-mk-ink">{item.name}</p>
+                  <p className="text-[13px] text-mk-soft">
+                    {item.variant} · <span className="tabular-nums">{formatBRL(item.price)} cada</span>
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <div className="flex items-center gap-1">
+                      <div className="inline-flex items-stretch rounded-[4px] border border-mk-soft/50">
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.productId, item.variant, item.quantity - 1)}
+                          aria-label={`Diminuir quantidade de ${item.name}`}
+                          className="flex h-11 w-11 items-center justify-center rounded-l-[4px] text-cobalt-700 hover:bg-mk-action-tint"
+                        >
+                          <Minus className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <span className="tabular-nums flex min-w-8 items-center justify-center text-[14px] font-semibold text-mk-ink">{item.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.productId, item.variant, item.quantity + 1)}
+                          aria-label={`Aumentar quantidade de ${item.name}`}
+                          className="flex h-11 w-11 items-center justify-center rounded-r-[4px] text-cobalt-700 hover:bg-mk-action-tint"
+                        >
+                          <Plus className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item.productId, item.variant)}
+                        aria-label={`Excluir ${item.name}`}
+                        className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-cobalt-700 hover:underline"
+                      >
+                        Excluir
+                      </button>
+                    </div>
+                    <Price value={item.price * item.quantity} size="sm" />
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          <CouponBox result={coupon} onApply={setCouponCode} onRemove={() => setCouponCode("")} />
+
+          <dl className="tabular-nums mt-3 space-y-1.5 text-[14px]">
+            <div className="flex justify-between">
+              <dt className="text-mk-soft">Produtos ({pieces})</dt>
+              <dd className="text-mk-ink">{formatBRL(subtotal)}</dd>
             </div>
+            {coupon.status === "applied" ? (
+              <div className="flex justify-between">
+                <dt className="text-mk-soft">Cupom {coupon.promo.code}</dt>
+                <dd className="font-semibold text-mk-deal">-{formatBRL(coupon.discount)}</dd>
+              </div>
+            ) : null}
+            <div className="flex justify-between">
+              <dt className="text-mk-soft">Entrega</dt>
+              <dd className="text-right text-mk-ink">
+                {fulfillment === "retirada" ? <span className="font-semibold text-mk-deal">Retirada na loja</span> : "Combinada no WhatsApp"}
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between border-t border-mk-line pt-2.5">
+              <dt className="text-[16px] font-semibold text-mk-ink">Total estimado</dt>
+              <dd className="text-[22px] font-semibold text-mk-ink">{formatBRL(total)}</dd>
+            </div>
+          </dl>
+
+          <div className="mt-3">
+            <TesseraMeter subtotal={subtotal} />
+            {meetsMin ? null : (
+              <p className="mt-1 text-[13px] text-mk-soft">Abaixo do mínimo você ainda pode enviar e consultar a condição.</p>
+            )}
           </div>
 
           {error ? (
-            <div
-              role="alert"
-              className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-sm font-semibold text-[#991b1b]"
-            >
+            <p role="alert" className="mt-4 rounded-[4px] border-l-4 border-brick-600 bg-brick-50 px-3 py-2.5 text-[14px] font-semibold text-brick-600">
               {error}
-            </div>
+            </p>
           ) : null}
 
           <button
             type="submit"
-            className="flex h-13 w-full items-center justify-center gap-2.5 rounded-xl bg-[#15803d] px-6 text-base font-extrabold uppercase tracking-wide text-white shadow-sm transition hover:bg-[#166534]"
+            form="checkout-form"
+            className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-[4px] bg-whatsapp px-4 text-[15px] font-semibold text-white transition-colors hover:bg-whatsapp-dark active:bg-whatsapp-dark"
           >
             <MessageCircle className="h-5 w-5" aria-hidden="true" />
-            Enviar Pedido no WhatsApp ({formatBRL(subtotal)})
+            Enviar pedido no WhatsApp
           </button>
-        </form>
-
-        {/* Order Summary */}
-        <aside className="lg:col-span-5">
-          <div className="sticky top-28 rounded-2xl border border-[#dce4f0] bg-white p-6">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-2xl font-bold uppercase text-[#0b1f4b]">
-                Resumo ({totalUnits} {totalUnits === 1 ? "peça" : "peças"})
-              </h2>
-            </div>
-
-            <div
-              className={`mt-4 rounded-xl border px-4 py-3 text-xs font-semibold ${
-                meetsMin
-                  ? "border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]"
-                  : "border-[#fde68a] bg-[#fbf5e4] text-[#8a6412]"
-              }`}
-            >
-              {meetsMin
-                ? `Mínimo de atacado (${formatBRL(STORE.wholesaleMinOrder)}) atingido.`
-                : `Faltam ${formatBRL(missingForMin)} para atingir o mínimo de atacado (${formatBRL(STORE.wholesaleMinOrder)}). Você ainda pode enviar e consultar no WhatsApp.`}
-            </div>
-
-            <ul className="mt-4 divide-y divide-[#dce4f0]">
-              {items.map((item) => (
-                <li key={`${item.productId}-${item.variant}`} className="flex gap-3 py-3.5">
-                  <img
-                    src={withBasePath(item.image)}
-                    alt={item.name}
-                    className="h-16 w-16 shrink-0 rounded-lg border border-[#dce4f0] bg-[#f3f5f9] object-cover"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="line-clamp-2 text-sm font-semibold leading-snug text-[#0b1f4b]">
-                        {item.name}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => removeItem(item.productId, item.variant)}
-                        aria-label={`Remover ${item.name}`}
-                        className="text-[#475569] transition hover:text-[#b91c1c]"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                    <p className="text-xs text-[#475569]">{item.variant}</p>
-                    <div className="mt-2 flex items-center justify-between">
-                      <div className="inline-flex items-center rounded-md border border-[#c2d0e6]">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateQuantity(item.productId, item.variant, item.quantity - 1)
-                          }
-                          aria-label="Diminuir quantidade"
-                          className="flex h-7 w-7 items-center justify-center text-[#0b1f4b] hover:bg-[#eef2f8]"
-                        >
-                          <Minus className="h-3 w-3" />
-                        </button>
-                        <span className="tabular-nums min-w-[2rem] text-center text-xs font-bold text-[#0b1f4b]">
-                          {item.quantity}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateQuantity(item.productId, item.variant, item.quantity + 1)
-                          }
-                          aria-label="Aumentar quantidade"
-                          className="flex h-7 w-7 items-center justify-center text-[#0b1f4b] hover:bg-[#eef2f8]"
-                        >
-                          <Plus className="h-3 w-3" />
-                        </button>
-                      </div>
-                      <span className="tabular-nums text-sm font-bold text-[#0b1f4b]">
-                        {formatBRL(item.price * item.quantity)}
-                      </span>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-
-            <div className="mt-4 border-t border-[#dce4f0] pt-4">
-              <div className="flex items-baseline justify-between">
-                <span className="text-sm font-semibold text-[#334155]">Total estimado</span>
-                <span className="tabular-nums font-display text-3xl font-extrabold text-[#0b1f4b]">
-                  {formatBRL(subtotal)}
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-[#475569]">
-                Frete (se aplicável) e confirmação final de estoque serão informados no atendimento.
-              </p>
-            </div>
-          </div>
+          <p className="mt-2 text-center text-[12px] text-mk-soft">Pix, cartão ou dinheiro, combinado com a loja.</p>
         </aside>
       </div>
     </div>

@@ -1,23 +1,25 @@
 import type { Metadata } from "next";
-import { Barlow, Barlow_Condensed } from "next/font/google";
+import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import { CartProvider } from "@/components/cart/CartProvider";
 import { CartDrawer } from "@/components/cart/CartDrawer";
+import { MobileTabBar } from "@/components/layout/MobileTabBar";
+import { ShopperProvider } from "@/components/shopper/ShopperProvider";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { STORE } from "@/data/store";
 import "./globals.css";
 
-const barlow = Barlow({
+const figtree = Figtree({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-barlow",
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-figtree",
   display: "swap",
 });
 
-const barlowCondensed = Barlow_Condensed({
+const bricolage = Bricolage_Grotesque({
   subsets: ["latin"],
-  weight: ["700", "800"],
-  variable: "--font-barlow-condensed",
+  weight: ["500", "600", "700", "800"],
+  variable: "--font-bricolage",
   display: "swap",
 });
 
@@ -33,14 +35,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" className={`${barlow.variable} ${barlowCondensed.variable}`}>
-      <body className="min-h-screen flex flex-col bg-[#f8fafc] text-[#0b1f4b]">
-        <CartProvider>
-          <Header />
-          <main className="flex-1">{children}</main>
-          <Footer />
-          <CartDrawer />
-        </CartProvider>
+    <html lang="pt-BR" className={`${figtree.variable} ${bricolage.variable}`}>
+      <body className="flex min-h-screen flex-col bg-mk-ground text-mk-ink">
+        <ShopperProvider>
+          <CartProvider>
+            <Header />
+            <main className="flex-1">{children}</main>
+            <Footer />
+            <CartDrawer />
+            <MobileTabBar />
+          </CartProvider>
+        </ShopperProvider>
       </body>
     </html>
   );

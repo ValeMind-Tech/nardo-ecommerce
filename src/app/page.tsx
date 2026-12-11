@@ -1,85 +1,70 @@
-import Link from "next/link";
-import { ArrowRight } from "lucide-react";
-import { ProductCard } from "@/components/catalog/ProductCard";
-import { CategoryMedallions } from "@/components/home/CategoryMedallions";
-import { HeroSection } from "@/components/home/HeroSection";
-import { StoreLocationSection } from "@/components/home/StoreLocationSection";
-import { getAllProducts, getFeaturedProducts } from "@/lib/catalog";
+import { CategoryGrid } from "@/components/home/CategoryGrid";
+import { DealOfTheDay, dealOfTheDay } from "@/components/home/DealOfTheDay";
+import { IntentShortcuts } from "@/components/home/IntentShortcuts";
+import { PersonalShelves } from "@/components/home/PersonalShelves";
+import { ProductPanel } from "@/components/home/ProductPanel";
+import { TrustRow } from "@/components/home/TrustRow";
+import { VideoHero } from "@/components/home/VideoHero";
+import { VideoShelf } from "@/components/home/VideoShelf";
+import { SHELL } from "@/components/layout/shell";
+import { filterProducts } from "@/lib/catalog";
+import { discountPct } from "@/lib/recommend";
 
 export default function HomePage() {
-  const featuredProducts = getFeaturedProducts();
-  const offerProducts = getAllProducts()
-    .filter((product) => !product.featured)
-    .slice(0, 4);
+  const deal = dealOfTheDay();
+  const bestSellers = filterProducts({ badge: "Mais Vendido" }).filter((p) => p.id !== deal.id);
+  const deals = filterProducts({ ordenar: "ofertas" }).filter((p) => p.id !== deal.id && discountPct(p) >= 15);
+  const fresh = filterProducts({ badge: "Novidade" });
 
   return (
     <>
-      <HeroSection />
-      <CategoryMedallions />
+      <VideoHero />
+      <IntentShortcuts />
 
-      <section aria-labelledby="mais-vendidos-heading" className="nv-section bg-[#f8fafc]">
-        <div className="nv-container">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2
-                id="mais-vendidos-heading"
-                className="font-display text-3xl font-extrabold uppercase text-[#0b1f4b] sm:text-4xl"
-              >
-                Mais Vendidos no Atacado
-              </h2>
-              <p className="mt-1.5 text-sm text-[#475569] sm:text-base">
-                Mercadorias de giro rápido com saída diária para lojistas, feirantes e clientes.
-              </p>
-            </div>
-            <Link
-              href="/catalogo"
-              className="inline-flex items-center gap-1.5 text-sm font-bold text-[#164bb8] transition hover:text-[#103a94]"
-            >
-              Ver todos os produtos
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </div>
+      <div className={`${SHELL} flex flex-col gap-3 pb-10 pt-3 sm:gap-5 sm:pt-5 lg:gap-8 lg:pb-14 lg:pt-8`}>
+        <VideoShelf />
 
-          <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {featuredProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
+        <div className="nv-defer grid gap-3 sm:gap-5 lg:grid-cols-12 lg:gap-6">
+          <DealOfTheDay className="lg:col-span-4" />
+          <ProductPanel
+            title="Mais vendidos"
+            reason="Campeões de saída no balcão de Aparecida"
+            href="/catalogo?badge=mais-vendido"
+            products={bestSellers}
+            width="narrow"
+            className="lg:col-span-8"
+          />
         </div>
-      </section>
 
-      <section aria-labelledby="combos-ofertas-heading" className="nv-section-tight bg-[#eef2f8]">
-        <div className="nv-container">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2
-                id="combos-ofertas-heading"
-                className="font-display text-3xl font-extrabold uppercase text-[#0b1f4b] sm:text-4xl"
-              >
-                Combos e Novidades da Semana
-              </h2>
-              <p className="mt-1.5 text-sm text-[#334155] sm:text-base">
-                Boxes fechados e lançamentos recentes para aumentar sua margem na revenda.
-              </p>
-            </div>
-            <Link
-              href="/catalogo?ordenar=ofertas"
-              className="inline-flex items-center gap-1.5 text-sm font-bold text-[#164bb8] transition hover:text-[#103a94]"
-            >
-              Ver todas as ofertas
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </div>
-
-          <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {offerProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
+        <div className="nv-defer">
+          <CategoryGrid />
         </div>
-      </section>
 
-      <StoreLocationSection />
+        <ProductPanel
+          className="nv-defer"
+          title="Maiores descontos"
+          reason="Do maior para o menor desconto sobre o preço de varejo"
+          href="/catalogo?ordenar=ofertas"
+          products={deals}
+        />
+
+        <ProductPanel
+          className="nv-defer"
+          title="Novidades"
+          reason="Chegaram na última reposição"
+          href="/catalogo?badge=novidade"
+          products={fresh}
+          width={fresh.length <= 4 ? "narrow" : "wide"}
+        />
+
+        <div className="nv-defer">
+          <PersonalShelves />
+        </div>
+      </div>
+
+      <div className="nv-defer">
+        <TrustRow />
+      </div>
     </>
   );
 }

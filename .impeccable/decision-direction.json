@@ -1,0 +1,155 @@
+{
+  "title": "Escolha o mundo visual da loja",
+  "question": "O sorteio indicou o Cartão Dourado de Aparecida. Fique com ele, troque por uma alternativa ou sorteie de novo.",
+  "options": [
+    {
+      "id": "assigned",
+      "label": "Cartão Dourado de Aparecida",
+      "kicker": "THE ROLL",
+      "lineage": "santinhos e cartões impressos com borda dourada, vendidos nas lojas em volta da Basílica",
+      "thesis": "Cada produto é um cartão impresso com fio dourado: o fornecedor que cuida do que entrega.",
+      "palette": [
+        "#0E2A6B",
+        "#1B4FD6",
+        "#B8862B",
+        "#F3EEE3",
+        "#141A2E"
+      ],
+      "materials": [
+        "litografia azul royal chapada",
+        "fio de ouro de 1px em volta de cada cartão",
+        "papel cartão levemente texturizado"
+      ],
+      "viewport": "Uma fileira de cartões de produto em tamanho real sob o nome da loja; o pedido mínimo é um selo dourado que enche conforme você compra.",
+      "risk": "Se o ornamento crescer, vira lembrancinha religiosa; o fio dourado tem que ser fino e a iconografia fica só nos produtos que já são religiosos.",
+      "raised": [
+        {
+          "from": "challenger-plate-annual",
+          "raise": "Toda a grade nasce de fios finos e réguas, como as pranchas de um anuário: preço e unidade alinhados numa mesma régua."
+        },
+        {
+          "from": "challenger-signboard",
+          "raise": "O estado real da loja (aberta agora, fecha às 17h) aparece aceso como um letreiro, calculado pelo horário."
+        },
+        {
+          "from": "challenger-oscilloscope",
+          "raise": "Todo número mede contra a mesma grade: preços, quantidades e o progresso do mínimo em algarismos tabulares do mesmo corpo."
+        }
+      ]
+    },
+    {
+      "id": "model-pick",
+      "label": "Mosaico da Basílica",
+      "kicker": "IMPECCABLE’S PICK",
+      "lineage": "os painéis de azulejo azul e ouro e o tijolo aparente da Basílica de Aparecida",
+      "thesis": "A loja montada como um painel de mosaico: cada departamento é uma tessela azul e ouro.",
+      "palette": [
+        "#12307A",
+        "#2C5BD9",
+        "#C9A13B",
+        "#A0522D",
+        "#FAF7F0"
+      ],
+      "materials": [
+        "tessela esmaltada",
+        "tijolo aparente",
+        "folha de ouro"
+      ],
+      "viewport": "Um painel de tesselas com os departamentos, o produto mais vendido como a peça central dourada.",
+      "risk": "É o caminho mais óbvio para Aparecida e o que a maioria das execuções escolheria; o mosaico pode competir com as fotos."
+    },
+    {
+      "id": "challenger-plate-annual",
+      "label": "Prancha de anuário",
+      "verdict": "competitive",
+      "lineage": "seção de pranchas de um anuário de design",
+      "thesis": "O catálogo como pranchas impressas: foto, crédito e preço registrados por fios e cruzes de registro.",
+      "palette": [
+        "#F5F4F6",
+        "#16181A",
+        "#DCDDF3",
+        "#C9C7C4"
+      ],
+      "materials": [
+        "papel quase branco",
+        "fios de 1px",
+        "carimbo circular"
+      ],
+      "viewport": "Produtos como pranchas numeradas em grade de 12 colunas, um carimbo girando com o pedido mínimo.",
+      "case": "Funde bem e deixa o produto muito claro, mas o lojista de Aparecida não se reconhece num anuário de design.",
+      "risk": "Fica frio e de galeria; perde o azul e o dourado da marca.",
+      "hero": "https://impeccable.style/worlds/cards/design-annual-s-plate-section-hero.webp"
+    },
+    {
+      "id": "challenger-signboard",
+      "label": "Beco de letreiros",
+      "verdict": "declined",
+      "lineage": "becos de letreiros iluminados à noite",
+      "thesis": "Departamentos como andares de letreiros acesos.",
+      "palette": [
+        "#0B0B0F",
+        "#F2F2F2",
+        "#E5342B"
+      ],
+      "materials": [
+        "painel retroiluminado",
+        "asfalto molhado"
+      ],
+      "viewport": "Uma coluna de letreiros por departamento.",
+      "case": "Funde mal: escuro e noturno, nada a ver com um atacado de dia em Aparecida.",
+      "risk": "Fundo escuro esconde as fotos de produto.",
+      "kept": "O estado da loja aceso como letreiro.",
+      "hero": "https://impeccable.style/worlds/cards/vernacular-ephemera-signboard-canyon-midnight-hero.webp"
+    },
+    {
+      "id": "challenger-oscilloscope",
+      "label": "Bancada de osciloscópio",
+      "verdict": "declined",
+      "lineage": "osciloscópio de tubo",
+      "thesis": "Pedido como sinal medido numa grade.",
+      "palette": [
+        "#050806",
+        "#39FF7A",
+        "#FFB000"
+      ],
+      "materials": [
+        "vidro de fósforo",
+        "grade gravada"
+      ],
+      "viewport": "Um traço verde que sobe até o mínimo.",
+      "case": "Funde mal: lojista não se vê numa bancada técnica.",
+      "risk": "Parece ferramenta de engenheiro.",
+      "kept": "Todo número medido contra a mesma grade.",
+      "hero": "https://impeccable.style/worlds/cards/scientific-notation-oscilloscope-signal-bench-hero.webp"
+    }
+  ],
+  "reroll": {
+    "registers": [
+      "safer",
+      "bolder"
+    ]
+  },
+  "buildPath": {
+    "value": "code",
+    "toggle": false
+  },
+  "canon": true,
+  "canonCard": {
+    "label": "O padrão da categoria",
+    "thesis": "O e-commerce de atacado que todo mundo faz, executado com capricho.",
+    "palette": [
+      "#FFFFFF",
+      "#0F172A",
+      "#1D4ED8",
+      "#F5C400"
+    ],
+    "materials": [
+      "grade limpa",
+      "foto de produto",
+      "banners"
+    ],
+    "viewport": "Busca no topo, banner, grade de produtos, rodapé.",
+    "risk": "Indistinguível da concorrência, por definição."
+  },
+  "steer": true
+}

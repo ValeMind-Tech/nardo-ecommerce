@@ -1,224 +1,262 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { MessageCircle, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowUpDown, ChevronDown, ChevronRight, MessageCircle, RotateCcw, SlidersHorizontal, X } from "lucide-react";
 import { ProductCard } from "@/components/catalog/ProductCard";
-import { CATEGORIES } from "@/data/categories";
-import { filterProducts, type SortOption } from "@/lib/catalog";
+import { CatalogFilters, catalogHref, catalogResults, priceLabel, readCatalogState, type CatalogPatch } from "@/components/catalog/CatalogFilters";
+import { getCategoryBySlug } from "@/lib/catalog";
+import { SORT_OPTIONS, type SortOption } from "@/lib/recommend";
 import { buildGeneralWhatsAppUrl } from "@/lib/whatsapp";
 
-const VALID_SORTS: SortOption[] = ["relevancia", "menor-preco", "maior-preco", "ofertas"];
-
-function parseSort(raw: string | null): SortOption {
-  return VALID_SORTS.includes(raw as SortOption) ? (raw as SortOption) : "relevancia";
-}
+const BADGE_LABEL: Record<string, string> = { "Mais Vendido": "Mais vendido", Oferta: "Oferta", Novidade: "Novidade" };
 
 export function CatalogExplorer() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const params = useMemo(() => new URLSearchParams(searchParams.toString()), [searchParams]);
+  const state = useMemo(() => readCatalogState(params), [params]);
+  const results = useMemo(() => catalogResults(state), [state]);
+  const category = getCategoryBySlug(state.category);
 
-  const urlCategory = searchParams.get("categoria") ?? "";
-  const urlQuery = searchParams.get("q") ?? "";
-  const urlSort = parseSort(searchParams.get("ordenar"));
+  const go = (patch: CatalogPatch) => router.replace(catalogHref(params, patch), { scroll: false });
 
-  const [category, setCategory] = useState(urlCategory);
-  const [query, setQuery] = useState(urlQuery);
-  const [sort, setSort] = useState<SortOption>(urlSort);
+  const price = priceLabel(state.min, state.max);
+  const chips: Array<{ label: string; clear: CatalogPatch }> = [
+    ...(state.q ? [{ label: `"${state.q}"`, clear: { q: "" } }] : []),
+    ...(category ? [{ label: category.name, clear: { categoria: "" } }] : []),
+    ...(state.badge ? [{ label: BADGE_LABEL[state.badge], clear: { badge: "" } }] : []),
+    ...(price ? [{ label: price, clear: { de: "", ate: "" } }] : []),
+  ];
+  const filterCount = chips.length;
+  const hasAny = filterCount > 0 || state.sort !== "relevancia";
+
+  const title = state.q ? `"${state.q}"` : category ? category.name : "Todos os produtos";
+  const countLabel = `${results.length} ${results.length === 1 ? "resultado" : "resultados"}`;
+
+  const sheetRef = useRef<HTMLDialogElement>(null);
+  const filterButtonRef = useRef<HTMLButtonElement>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   useEffect(() => {
-    setCategory(urlCategory);
-    setQuery(urlQuery);
-    setSort(urlSort);
-  }, [urlCategory, urlQuery, urlSort]);
+    const dialog = sheetRef.current;
+    if (!dialog) return;
+    if (sheetOpen && !dialog.open) dialog.showModal();
+    if (!sheetOpen && dialog.open) dialog.close();
+    document.documentElement.style.overflow = sheetOpen ? "hidden" : "";
+    return () => {
+      document.documentElement.style.overflow = "";
+    };
+  }, [sheetOpen]);
 
-  function syncUrl(nextCat: string, nextQ: string, nextSort: SortOption) {
-    const params = new URLSearchParams();
-    if (nextCat) params.set("categoria", nextCat);
-    if (nextQ.trim()) params.set("q", nextQ.trim());
-    if (nextSort && nextSort !== "relevancia") params.set("ordenar", nextSort);
-    const qs = params.toString();
-    router.replace(qs ? `/catalogo?${qs}` : "/catalogo", { scroll: false });
-  }
+  const closeSheet = () => {
+    setSheetOpen(false);
+    filterButtonRef.current?.focus();
+  };
 
-  function handleCategoryChange(nextCat: string) {
-    setCategory(nextCat);
-    syncUrl(nextCat, query, sort);
-  }
-
-  function handleQueryChange(nextQ: string) {
-    setQuery(nextQ);
-    syncUrl(category, nextQ, sort);
-  }
-
-  function handleSortChange(nextSort: SortOption) {
-    setSort(nextSort);
-    syncUrl(category, query, nextSort);
-  }
-
-  function handleReset() {
-    setCategory("");
-    setQuery("");
-    setSort("relevancia");
-    router.replace("/catalogo", { scroll: false });
-  }
-
-  const filtered = useMemo(
-    () =>
-      filterProducts({
-        categoria: category || undefined,
-        q: query || undefined,
-        ordenar: sort,
-      }),
-    [category, query, sort],
-  );
-
-  const activeCategoryObj = CATEGORIES.find((c) => c.slug === category);
-  const hasFilters = Boolean(category || query.trim() || sort !== "relevancia");
-
-  return (
-    <div className="nv-container py-8 sm:py-12">
-      <div className="border-b border-[#dce4f0] pb-6">
-        <h1 className="font-display text-4xl font-extrabold uppercase text-[#0b1f4b] sm:text-5xl">
-          {activeCategoryObj ? activeCategoryObj.name : "Catálogo Atacado Nardo e Vera"}
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#334155] sm:text-base">
-          {activeCategoryObj
-            ? activeCategoryObj.description
-            : "Filtre por departamento ou busque por produto/SKU. Adicione ao carrinho e envie seu pedido pronto no WhatsApp."}
-        </p>
-      </div>
-
-      {/* Category tabs */}
-      <div
-        role="region"
-        aria-label="Filtrar por departamento"
-        className="mt-6 flex flex-wrap items-center gap-2"
-      >
+  const chipRow =
+    chips.length > 0 ? (
+      <div className="flex flex-wrap items-center gap-2">
+        {chips.map((chip) => (
+          <button
+            key={chip.label}
+            type="button"
+            onClick={() => go(chip.clear)}
+            aria-label={`Remover filtro ${chip.label}`}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-[4px] bg-white pl-2.5 pr-2 text-[13px] text-mk-ink shadow-[0_1px_2px_rgb(0_0_0/0.12)] transition-colors hover:text-cobalt-700"
+          >
+            {chip.label}
+            <X className="h-3.5 w-3.5 text-mk-soft" aria-hidden="true" />
+          </button>
+        ))}
         <button
           type="button"
-          onClick={() => handleCategoryChange("")}
-          className={`h-10 rounded-full px-4 text-xs font-bold uppercase tracking-wide transition ${
-            category === ""
-              ? "bg-[#164bb8] text-white shadow-xs"
-              : "border border-[#c2d0e6] bg-white text-[#0b1f4b] hover:border-[#164bb8] hover:text-[#164bb8]"
-          }`}
+          onClick={() => router.replace("/catalogo", { scroll: false })}
+          className="inline-flex min-h-9 items-center px-1 text-[13px] font-semibold text-cobalt-700 hover:underline"
         >
-          Todos
+          Limpar filtros
         </button>
-        {CATEGORIES.map((cat) => {
-          const active = category === cat.slug;
-          return (
-            <button
-              key={cat.slug}
-              type="button"
-              onClick={() => handleCategoryChange(cat.slug)}
-              className={`h-10 rounded-full px-4 text-xs font-bold uppercase tracking-wide transition ${
-                active
-                  ? "bg-[#164bb8] text-white shadow-xs"
-                  : "border border-[#c2d0e6] bg-white text-[#0b1f4b] hover:border-[#164bb8] hover:text-[#164bb8]"
-              }`}
-            >
-              {cat.name}
-            </button>
-          );
-        })}
       </div>
+    ) : null;
 
-      {/* Search + Sort bar */}
-      <div className="mt-5 flex flex-col gap-3 rounded-xl border border-[#dce4f0] bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1">
-          <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#475569]"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => handleQueryChange(e.target.value)}
-            placeholder="Filtrar por nome, modelo ou SKU..."
-            aria-label="Filtrar catálogo por texto"
-            className="h-11 w-full rounded-lg border border-[#c2d0e6] bg-[#f8fafc] pl-10 pr-4 text-sm text-[#0b1f4b] placeholder:text-[#475569] focus:border-[#164bb8] focus:bg-white focus:outline-none"
-          />
-        </div>
+  const sortSelect = (id: string, className: string) => (
+    <select
+      id={id}
+      value={state.sort}
+      onChange={(e) => go({ ordenar: e.target.value as SortOption })}
+      className={`cursor-pointer appearance-none bg-transparent text-[14px] text-mk-ink focus:outline-none ${className}`}
+    >
+      {SORT_OPTIONS.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal className="h-4 w-4 text-[#475569]" aria-hidden="true" />
-            <label htmlFor="catalog-sort" className="text-xs font-semibold text-[#334155]">
-              Ordenar:
-            </label>
-            <select
-              id="catalog-sort"
-              value={sort}
-              onChange={(e) => handleSortChange(e.target.value as SortOption)}
-              className="h-11 rounded-lg border border-[#c2d0e6] bg-white px-3 py-0 text-sm font-medium leading-none text-[#0b1f4b] focus:border-[#164bb8] focus:outline-none"
-            >
-              <option value="relevancia">Destaques</option>
-              <option value="ofertas">Maiores descontos</option>
-              <option value="menor-preco">Menor preço</option>
-              <option value="maior-preco">Maior preço</option>
-            </select>
+  return (
+    <div className="nv-container pb-12 pt-3 lg:pt-6">
+      <div className="lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-x-6">
+        <aside className="hidden lg:block" aria-label="Filtros">
+          <nav aria-label="Você está em" className="text-[13px] text-mk-soft">
+            <ol className="flex flex-wrap items-center gap-1">
+              <li>
+                <Link href="/" className="text-cobalt-700 hover:underline">
+                  Início
+                </Link>
+              </li>
+              <li aria-hidden="true">
+                <ChevronRight className="h-3 w-3" />
+              </li>
+              <li>
+                {category || state.q ? (
+                  <Link href="/catalogo" className="text-cobalt-700 hover:underline">
+                    Catálogo
+                  </Link>
+                ) : (
+                  <span aria-current="page">Catálogo</span>
+                )}
+              </li>
+              {category ? (
+                <>
+                  <li aria-hidden="true">
+                    <ChevronRight className="h-3 w-3" />
+                  </li>
+                  <li aria-current="page">{category.name}</li>
+                </>
+              ) : null}
+            </ol>
+          </nav>
+          <h1 className="mt-3 break-words text-[24px] font-semibold leading-[30px] text-mk-ink">{title}</h1>
+          <p className="tabular-nums mt-1 text-[14px] text-mk-soft" aria-live="polite">
+            {countLabel}
+          </p>
+          {chipRow ? <div className="mt-5">{chipRow}</div> : null}
+          <div className="mt-6">
+            <CatalogFilters params={params} state={state} />
+          </div>
+        </aside>
+
+        <div className="min-w-0">
+          <div className="lg:hidden">
+            <h1 className="break-words text-[18px] font-semibold leading-6 text-mk-ink">
+              {title} <span className="tabular-nums text-[14px] font-normal text-mk-soft">{countLabel}</span>
+            </h1>
           </div>
 
-          {hasFilters ? (
+          <div className="sticky top-0 z-30 -mx-[clamp(1.25rem,3vw,2rem)] mt-3 flex border-y border-mk-line bg-white lg:hidden">
+            <label className="relative flex min-h-12 flex-1 items-center gap-2 px-4">
+              <ArrowUpDown className="h-4 w-4 shrink-0 text-cobalt-700" aria-hidden="true" />
+              <span className="sr-only">Ordenar por</span>
+              {sortSelect("catalogo-ordenar-m", "absolute inset-0 h-full w-full pl-10 pr-8 font-semibold")}
+              <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-mk-soft" aria-hidden="true" />
+            </label>
+            <span aria-hidden="true" className="my-2.5 w-px bg-mk-line" />
+            <button
+              ref={filterButtonRef}
+              type="button"
+              onClick={() => setSheetOpen(true)}
+              aria-haspopup="dialog"
+              className="flex min-h-12 flex-1 items-center justify-center gap-2 px-4 text-[14px] font-semibold text-cobalt-700"
+            >
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              Filtrar
+              {filterCount ? (
+                <span className="tabular-nums flex h-5 min-w-5 items-center justify-center rounded-full bg-cobalt-700 px-1.5 text-[12px] font-bold text-white">
+                  {filterCount}
+                </span>
+              ) : null}
+            </button>
+          </div>
+
+          {chipRow ? <div className="mt-3 lg:hidden">{chipRow}</div> : null}
+
+          <div className="hidden items-center justify-end gap-2 lg:flex">
+            <label htmlFor="catalogo-ordenar" className="text-[14px] text-mk-ink">
+              Ordenar por
+            </label>
+            <span className="relative inline-flex items-center">
+              {sortSelect("catalogo-ordenar", "h-9 rounded-[4px] pl-1 pr-6 font-semibold hover:text-cobalt-700")}
+              <ChevronDown className="pointer-events-none absolute right-0.5 h-4 w-4 text-cobalt-700" aria-hidden="true" />
+            </span>
+          </div>
+
+          {results.length > 0 ? (
+            <ul className="-mx-3 mt-3 grid grid-cols-2 gap-2 sm:mx-0 sm:grid-cols-3 sm:gap-3 lg:mt-2 lg:gap-4 xl:grid-cols-4">
+              {results.map((product, i) => (
+                <li key={product.id} className="flex">
+                  <ProductCard product={product} eager={i < 4} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="mk-panel mt-3 grid gap-6 p-6 sm:p-10 lg:mt-2 lg:grid-cols-2 lg:items-center">
+              <div>
+                <h2 className="text-[20px] font-semibold leading-7 text-mk-ink">Nada com esse filtro</h2>
+                <p className="mt-2 max-w-md text-[14px] leading-[21px] text-mk-soft">
+                  A loja recebe reposição toda semana. Limpe os filtros para ver tudo ou pergunte no WhatsApp se o item chega no
+                  próximo lote.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-3 lg:justify-end">
+                <button
+                  type="button"
+                  onClick={() => router.replace("/catalogo", { scroll: false })}
+                  className="inline-flex h-11 items-center gap-2 rounded-[4px] bg-mk-action-tint px-4 text-[14px] font-semibold text-cobalt-700 transition-colors hover:bg-cobalt-100"
+                >
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  Ver todos os produtos
+                </button>
+                <a
+                  href={buildGeneralWhatsAppUrl()}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-11 items-center gap-2 rounded-[4px] bg-whatsapp px-4 text-[14px] font-semibold text-white transition-colors hover:bg-whatsapp-dark"
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  Perguntar no WhatsApp
+                </a>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <dialog
+        ref={sheetRef}
+        aria-labelledby="catalogo-filtros-titulo"
+        onClose={() => sheetOpen && closeSheet()}
+        onClick={(e) => e.target === e.currentTarget && closeSheet()}
+        className="inset-x-0 bottom-0 top-auto m-0 max-h-[85dvh] w-full max-w-none flex-col rounded-t-[12px] bg-white p-0 text-mk-ink backdrop:bg-black/45 open:flex lg:hidden"
+      >
+        <div className="flex items-center justify-between border-b border-mk-line py-1 pl-5 pr-2">
+          <h2 id="catalogo-filtros-titulo" className="text-[18px] font-semibold">
+            Filtrar
+          </h2>
+          <button type="button" onClick={closeSheet} aria-label="Fechar filtros" className="flex h-11 w-11 items-center justify-center rounded-full text-mk-ink hover:bg-mk-ground">
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+          {chipRow ? <div className="mb-5">{chipRow}</div> : null}
+          <CatalogFilters params={params} state={state} touch />
+        </div>
+        <div className="flex gap-3 border-t border-mk-line px-5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">
+          {hasAny ? (
             <button
               type="button"
-              onClick={handleReset}
-              className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-[#c2d0e6] px-3.5 text-xs font-semibold text-[#0b1f4b] transition hover:bg-[#eef2f8]"
+              onClick={() => router.replace("/catalogo", { scroll: false })}
+              className="h-12 rounded-[4px] bg-mk-action-tint px-4 text-[14px] font-semibold text-cobalt-700"
             >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              Limpar filtros
+              Limpar
             </button>
           ) : null}
+          <button type="button" onClick={closeSheet} className="tabular-nums h-12 flex-1 rounded-[4px] bg-cobalt-700 text-[14px] font-semibold text-white hover:bg-cobalt-800">
+            Ver {countLabel}
+          </button>
         </div>
-      </div>
-
-      {/* Results count */}
-      <div className="mt-5 flex items-center justify-between text-sm text-[#475569]">
-        <p className="tabular-nums font-medium">
-          Exibindo <strong className="text-[#0b1f4b]">{filtered.length}</strong>{" "}
-          {filtered.length === 1 ? "produto" : "produtos"}
-        </p>
-      </div>
-
-      {/* Grid or Empty State */}
-      {filtered.length > 0 ? (
-        <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {filtered.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
-      ) : (
-        <div className="mt-8 rounded-2xl border border-[#dce4f0] bg-white p-10 text-center">
-          <p className="font-display text-2xl font-bold uppercase text-[#0b1f4b]">
-            Nenhum item encontrado para essa busca
-          </p>
-          <p className="mx-auto mt-2 max-w-md text-sm text-[#475569]">
-            Limpe os filtros para ver todo o catálogo ou pergunte no WhatsApp — recebemos reposições
-            semanais na loja física em Aparecida/SP.
-          </p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={handleReset}
-              className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#164bb8] px-5 text-sm font-semibold text-white transition hover:bg-[#103a94]"
-            >
-              <RotateCcw className="h-4 w-4" aria-hidden="true" />
-              Ver todos os produtos
-            </button>
-            <a
-              href={buildGeneralWhatsAppUrl()}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#15803d] px-5 text-sm font-semibold text-white transition hover:bg-[#166534]"
-            >
-              <MessageCircle className="h-4 w-4" aria-hidden="true" />
-              Consultar no WhatsApp
-            </a>
-          </div>
-        </div>
-      )}
+      </dialog>
     </div>
   );
 }

@@ -1,30 +1,31 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { SearchX } from "lucide-react";
 
 export default function NotFound() {
   return (
-    <div className="nv-container py-20 text-center">
-      <h1 className="font-display text-5xl font-extrabold uppercase text-[#0b1f4b]">
-        Página não encontrada
-      </h1>
-      <p className="mx-auto mt-3 max-w-md text-base text-[#475569]">
-        O item ou endereço que você tentou acessar não está disponível. Volte ao catálogo para ver
-        as mercadorias disponíveis no atacado.
-      </p>
-      <div className="mt-7 flex justify-center gap-3">
-        <Link
-          href="/"
-          className="inline-flex h-11 items-center gap-2 rounded-lg border border-[#c2d0e6] bg-white px-5 text-sm font-semibold text-[#0b1f4b] transition hover:bg-[#eef2f8]"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Voltar ao início
-        </Link>
-        <Link
-          href="/catalogo"
-          className="inline-flex h-11 items-center rounded-lg bg-[#164bb8] px-5 text-sm font-bold text-white transition hover:bg-[#103a94]"
-        >
-          Explorar catálogo
-        </Link>
+    <div className="mx-auto max-w-[80rem] py-6 sm:px-8 sm:py-12">
+      <div className="mx-auto max-w-xl bg-white px-6 py-10 text-center shadow-[0_1px_2px_rgb(0_0_0/0.12)] sm:rounded-[6px] sm:px-10">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-mk-action-tint text-cobalt-700">
+          <SearchX className="h-6 w-6" aria-hidden="true" />
+        </div>
+        <h1 className="mt-4 text-[22px] font-semibold leading-7 text-mk-ink sm:text-[24px]">Página não encontrada</h1>
+        <p className="mx-auto mt-2 max-w-md text-[15px] leading-relaxed text-mk-soft">
+          O produto ou endereço que você abriu não está mais disponível. Veja o catálogo para encontrar o que a loja tem hoje.
+        </p>
+        <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
+          <Link
+            href="/catalogo"
+            className="inline-flex h-12 items-center justify-center rounded-[4px] bg-cobalt-700 px-6 text-[15px] font-semibold text-white transition-colors hover:bg-cobalt-800"
+          >
+            Ver o catálogo
+          </Link>
+          <Link
+            href="/"
+            className="inline-flex h-12 items-center justify-center rounded-[4px] bg-mk-action-tint px-6 text-[15px] font-semibold text-cobalt-700 transition-colors hover:bg-cobalt-100"
+          >
+            Voltar ao início
+          </Link>
+        </div>
       </div>
     </div>
   );

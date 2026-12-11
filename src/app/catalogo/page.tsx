@@ -13,8 +13,15 @@ export default function CatalogoPage() {
   return (
     <Suspense
       fallback={
-        <div className="nv-container py-12">
-          <div className="h-48 animate-pulse rounded-2xl bg-[#eef2f8]" />
+        <div className="nv-container pb-12 pt-3 lg:pt-6">
+          <div className="lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-x-6">
+            <div className="hidden h-96 lg:block" />
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:mt-11 lg:gap-4 xl:grid-cols-4">
+              {Array.from({ length: 8 }, (_, i) => (
+                <div key={i} className="mk-panel aspect-[3/5] animate-pulse" />
+              ))}
+            </div>
+          </div>
         </div>
       }
     >
