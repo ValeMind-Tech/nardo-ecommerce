@@ -58,7 +58,7 @@ export function ProductCard({
 
   return (
     <article
-      className={`group relative flex w-full flex-col overflow-hidden rounded-[6px] bg-white transition-shadow duration-300 hover:shadow-[0_7px_16px_rgb(0_0_0/0.1)] ${resting}`}
+      className={`mare-product group relative flex w-full flex-col overflow-hidden transition-shadow duration-300 hover:shadow-[0_7px_16px_rgb(0_0_0/0.1)] ${resting}`}
       onPointerEnter={() => setEngaged(true)}
       onPointerLeave={() => setEngaged(false)}
       onFocus={() => setEngaged(true)}

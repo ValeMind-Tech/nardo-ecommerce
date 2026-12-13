@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { Minus, Plus, ShoppingBag, X } from "lucide-react";
 import { MinOrderCloser, ReorderLast } from "@/components/cart/CartBoosters";
+import { CartShelf } from "./CartShelf";
 import { useCart } from "@/components/cart/CartProvider";
 import { Price } from "@/components/ui/Price";
 import { TesseraMeter } from "@/components/ui/TesseraMeter";
@@ -135,6 +136,7 @@ export function CartDrawer() {
             </ul>
           )}
 
+          {isOpen && <CartShelf />}
           <MinOrderCloser />
         </div>
 

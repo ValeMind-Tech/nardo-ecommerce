@@ -190,3 +190,11 @@ test("order message carries the coupon, its discount and the total after it", ()
   assert.ok(text.includes("Condição atacado atingida"), "mínimo conta o valor dos produtos");
   assert.ok(!buildOrderSummaryText(items, customer).includes("Cupom"), "sem cupom, sem linha de cupom");
 });
+
+test("delivery and shipping include the address, but pickup never shares it", () => {
+  const address = "Rua de Teste, 42, Apto 3, Centro, Aparecida/SP";
+  for (const fulfillment of ["delivery", "envio", "retirada"] as const) {
+    const message = buildOrderSummaryText([], { ...customer, fulfillment, address });
+    assert.equal(message.includes(address), fulfillment !== "retirada");
+  }
+});

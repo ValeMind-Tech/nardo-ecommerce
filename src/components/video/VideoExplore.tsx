@@ -116,7 +116,7 @@ export function VideoExplore({ category = "" }: { category?: string }) {
   const pick = (slug: string) => router.replace(slug ? `/videos?c=${slug}` : "/videos", { scroll: false });
   const pill = (on: boolean) =>
     `h-10 shrink-0 rounded-lg px-4 text-[15px] font-semibold transition-colors ${
-      on ? "bg-mk-ink text-white" : "bg-white text-mk-ink hover:bg-mk-action-tint"
+      on ? "bg-cobalt-700 text-white" : "bg-white text-mk-ink hover:bg-mk-action-tint"
     }`;
 
   return (

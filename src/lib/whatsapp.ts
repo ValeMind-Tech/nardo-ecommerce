@@ -19,6 +19,7 @@ export interface OrderCustomerDetails {
   name: string;
   phone: string;
   city: string;
+  address?: string;
   fulfillment: FulfillmentMethod;
   payment: PaymentPreference;
   notes: string;
@@ -69,6 +70,7 @@ export function buildOrderSummaryText(
     `• Nome: ${customer.name.trim()}`,
     `• WhatsApp: ${customer.phone.trim()}`,
     customer.city.trim() ? `• Cidade/Bairro: ${customer.city.trim()}` : "",
+    customer.fulfillment !== "retirada" && customer.address?.trim() ? `• Endereço: ${customer.address.trim()}` : "",
     `• Recebimento: ${FULFILLMENT_LABELS[customer.fulfillment]}`,
     `• Pagamento preferido: ${customer.payment}`,
     customer.notes.trim() ? `• Observações: ${customer.notes.trim()}` : "",

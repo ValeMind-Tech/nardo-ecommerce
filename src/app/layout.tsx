@@ -4,10 +4,12 @@ import { CartProvider } from "@/components/cart/CartProvider";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { ShopperProvider } from "@/components/shopper/ShopperProvider";
+import { DeliveryProvider } from "@/components/layout/Delivery";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { STORE } from "@/data/store";
 import "./globals.css";
+import "./mare.css";
 
 const figtree = Figtree({
   subsets: ["latin"],
@@ -35,12 +37,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" className={`${figtree.variable} ${bricolage.variable}`}>
-      <body className="flex min-h-screen flex-col bg-mk-ground text-mk-ink">
+    <html lang="pt-BR" suppressHydrationWarning className={`${figtree.variable} ${bricolage.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: "try{const t=localStorage.getItem('nv-theme');if(t==='night'||t==='mist')document.documentElement.dataset.theme=t}catch{}" }} />
+      </head>
+      <body className="flex min-h-screen flex-col text-mk-ink">
         <ShopperProvider>
           <CartProvider>
-            <Header />
-            <main className="flex-1">{children}</main>
+            <DeliveryProvider>
+              <Header />
+              <main className="flex-1">{children}</main>
+            </DeliveryProvider>
             <Footer />
             <CartDrawer />
             <MobileTabBar />

@@ -1,110 +1,91 @@
+"use client";
+
 import Link from "next/link";
-import { MessageCircle, PlayCircle, Store, Truck } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Pause, Play } from "lucide-react";
+import { useCart } from "@/components/cart/CartProvider";
 import { SHELL } from "@/components/layout/shell";
-import { StoreStatus } from "@/components/ui/StoreStatus";
-import { ShoppableVideo } from "@/components/video/ShoppableVideo";
-import { STORE } from "@/data/store";
-import { getProductById } from "@/lib/catalog";
-import { getFeedVideos } from "@/lib/videos";
+import { formatBRL, getProductById } from "@/lib/catalog";
+import { withBasePath } from "@/lib/assets";
+import { VideoShelf } from "./VideoShelf";
 
-/** Quantos vídeos sobem para a vitrine do topo; a prateleira de vídeos continua a partir daqui. */
-export const HERO_VIDEO_COUNT = 6;
-
-const FACTS = [
-  { icon: Store, text: "Retirada na loja 7 dias por semana" },
-  { icon: Truck, text: "Delivery em Aparecida e Guaratinguetá" },
-  { icon: MessageCircle, text: `Pedido mínimo de R$ ${STORE.wholesaleMinOrder}, fechado no WhatsApp` },
+const campaigns = [
+  { id: "nv-016", photo: "copos", title: "Dupla térmica.", line: "Dois copos de 1,2 L com alça e canudo", videos: ["nv-004", "nv-010", "nv-006", "nv-005", "nv-002", "nv-007"] },
+  { id: "nv-010", photo: "audio", title: "Som sem fio.", line: "Headphone + fone TWS recarregável" },
+  { id: "nv-004", photo: "perfume", title: "Perfume árabe.", line: "Eau de parfum Luxo · 100 ml", videos: ["nv-010", "nv-008", "nv-006", "nv-003", "nv-009", "nv-001"] },
+  { id: "nv-006", photo: "make", title: "Tons de rosa.", line: "Gloss, blush, paleta e pincéis" },
 ];
 
-/**
- * Abertura da loja em vídeo: o cliente chega dos Reels e encontra a mesma linguagem,
- * com preço e "Adicionar" em cima de cada vídeo.
- */
 export function VideoHero() {
-  const items = getFeedVideos()
-    .slice(0, HERO_VIDEO_COUNT)
-    .flatMap((video) => {
-      const product = getProductById(video.productId);
-      return product ? [{ video, product }] : [];
-    });
+  const [index, setIndex] = useState(0);
+  const [auto, setAuto] = useState(true);
+  const [visible, setVisible] = useState(false);
+  const [revision, restart] = useState(0);
+  const root = useRef<HTMLElement>(null);
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const { isOpen } = useCart();
+  const campaign = campaigns[index];
+  const product = getProductById(campaign.id);
+
+  function move(step: number) {
+    setIndex(i => (i + step + campaigns.length) % campaigns.length);
+  }
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.intersectionRatio >= 0.35), { threshold: 0.35 });
+    observer.observe(root.current!);
+    const resume = () => restart(n => n + 1);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!auto || !visible || isOpen || document.hidden) return;
+    const timer = window.setInterval(() => {
+      if (!root.current?.querySelector(".mare-deck :focus-visible") && !touch.current) move(1);
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [auto, visible, isOpen, index, revision]);
 
   return (
-    <section aria-labelledby="vitrine-titulo" className="nv-field overflow-hidden">
-      <div className={`${SHELL} grid gap-5 pb-6 pt-5 sm:pb-8 sm:pt-7 lg:grid-cols-12 lg:items-center lg:gap-8 lg:py-10`}>
-        <div className="lg:col-span-5">
-          <h1
-            id="vitrine-titulo"
-            className="font-display text-[1.85rem] font-extrabold leading-[1.02] text-white sm:text-[2.4rem] lg:text-[3.1rem]"
-          >
-            Veja rodando. <span className="text-gold-300">Peça no atacado.</span>
-          </h1>
-          <p className="mt-2 max-w-[34rem] text-[15px] leading-relaxed text-cobalt-100 sm:mt-3 sm:text-[17px] lg:mt-4">
-            Preço de atacado na tela de cada vídeo.
-            <span className="hidden sm:inline"> Toque em Adicionar e o pedido vai montando enquanto você assiste.</span>
-          </p>
-
-          <div className="mt-6 hidden flex-wrap items-center gap-3 lg:flex">
-            <Link
-              href="/videos"
-              className="inline-flex h-[52px] items-center gap-2 rounded-tile bg-gold-500 px-7 text-[16px] font-bold text-cobalt-950 shadow-[inset_0_1px_0_rgb(255_255_255/0.35)] transition-colors hover:bg-gold-300"
-            >
-              <PlayCircle className="h-5 w-5" aria-hidden="true" />
-              Assistir todos os vídeos
-            </Link>
-            <Link
-              href="/catalogo"
-              className="inline-flex h-[52px] items-center rounded-tile border border-white/30 px-6 text-[16px] font-semibold text-white transition-colors hover:border-white hover:bg-white/10"
-            >
-              Ver catálogo
-            </Link>
+    <section ref={root} aria-label="Destaques rotativos" className={SHELL}
+      onPointerDown={() => restart(n => n + 1)}>
+      <div key={index} className={`mare-deck ${campaign.videos ? "with-clips" : ""}`}>
+        {product && (
+          <div className={`campaign ${campaign.photo}`}
+            onTouchStart={e => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
+            onTouchCancel={() => { touch.current = null; }}
+            onTouchEnd={e => {
+              const start = touch.current;
+              touch.current = null;
+              if (!start) return;
+              const dx = e.changedTouches[0].clientX - start.x;
+              const dy = e.changedTouches[0].clientY - start.y;
+              if (Math.abs(dx) > Math.max(45, Math.abs(dy) * 1.3)) move(dx < 0 ? 1 : -1);
+            }}>
+            <img src={withBasePath(`/campaigns/${campaign.photo}.webp`)} alt={product.name} fetchPriority="high" draggable={false} />
+            <div className="campaign-copy">
+              <h1 className="font-display">{campaign.title}</h1>
+              <p>{campaign.line}</p>
+              <div className="campaign-offer">
+                <div><strong>{formatBRL(product.price)}</strong>
+                  {product.compareAtPrice && <s>{formatBRL(product.compareAtPrice)}</s>}
+                </div>
+                <Link href={`/produto/${product.slug}`}><Play size={14} fill="currentColor" /> Ver produto</Link>
+              </div>
+            </div>
           </div>
-
-          <ul className="mt-7 hidden flex-col gap-2.5 text-[14px] text-cobalt-100 lg:flex">
-            {FACTS.map(({ icon: Icon, text }) => (
-              <li key={text} className="flex items-center gap-2.5">
-                <Icon className="h-[18px] w-[18px] shrink-0 text-gold-300" aria-hidden="true" />
-                {text}
-              </li>
-            ))}
-            <li className="pl-[1px] text-[14px]">
-              <StoreStatus />
-            </li>
-          </ul>
-        </div>
-
-        {/* Uma lista só: no celular rola de lado como os Reels; no desktop vira três lado a lado, o do meio em destaque. */}
-        <ul
-          aria-label="Vídeos em destaque"
-          className="nv-shelf-track -mx-2.5 flex snap-x snap-mandatory scroll-px-2.5 gap-2.5 overflow-x-auto px-2.5 sm:-mx-5 sm:scroll-px-5 sm:px-5 lg:col-span-7 lg:mx-0 lg:grid lg:grid-cols-[1fr_1.18fr_1fr] lg:items-center lg:gap-4 lg:overflow-visible lg:px-0"
-        >
-          {items.map(({ video, product }, i) => (
-            <li
-              key={video.id}
-              className="w-[58vw] max-w-[15.5rem] shrink-0 snap-start sm:w-[13.5rem] lg:w-auto lg:max-w-none lg:[&:nth-child(n+4)]:hidden"
-            >
-              <ShoppableVideo
-                video={video}
-                product={product}
-                size="hero"
-                priority={i === 0}
-                className={i === 1 ? "lg:shadow-[0_24px_48px_-24px_rgb(0_0_0/0.7)] lg:ring-1 lg:ring-gold-300/60" : ""}
-              />
-            </li>
-          ))}
-        </ul>
-
-        <div className="flex items-center justify-between gap-3 lg:hidden">
-          <Link
-            href="/videos"
-            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-tile bg-gold-500 px-4 text-[15px] font-bold text-cobalt-950 shadow-[inset_0_1px_0_rgb(255_255_255/0.35)] transition-colors hover:bg-gold-300 sm:flex-none sm:px-7"
-          >
-            <PlayCircle className="h-5 w-5" aria-hidden="true" />
-            Assistir todos os vídeos
-          </Link>
-          <p className="hidden text-[13px] sm:block">
-            <StoreStatus />
-          </p>
-        </div>
+        )}
+        {campaign.videos && <VideoShelf ids={campaign.videos} />}
+      </div>
+      <div className="mare-controls rotation">
+        <button aria-label="Destaque anterior" onClick={() => move(-1)}><ArrowLeft /></button>
+        {campaigns.map((c, i) => <button className="mare-dot" key={c.id} aria-label={c.title} aria-pressed={i === index} onClick={() => setIndex(i)} />)}
+        <button aria-label="Próximo destaque" onClick={() => move(1)}><ArrowRight /></button>
+        <button aria-label={auto ? "Pausar rotação" : "Iniciar rotação"} onClick={() => setAuto(!auto)}>{auto ? <Pause /> : <Play />}</button>
       </div>
     </section>
   );

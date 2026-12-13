@@ -19,11 +19,10 @@ export default function HomePage() {
   return (
     <>
       <VideoHero />
+      <div className={SHELL}><VideoShelf /></div>
       <IntentShortcuts />
 
       <div className={`${SHELL} flex flex-col gap-3 pb-10 pt-3 sm:gap-5 sm:pt-5 lg:gap-8 lg:pb-14 lg:pt-8`}>
-        <VideoShelf />
-
         <div className="nv-defer grid gap-3 sm:gap-5 lg:grid-cols-12 lg:gap-6">
           <DealOfTheDay className="lg:col-span-4" />
           <ProductPanel

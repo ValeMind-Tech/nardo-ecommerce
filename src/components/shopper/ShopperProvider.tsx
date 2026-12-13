@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 const STORAGE_KEY = "nv_shopper_v1";
+const SESSION_KEY = "nv_session_viewed_v1";
 const MAX_VIEWED = 12;
 const MAX_ORDERS = 5;
 
@@ -57,6 +58,7 @@ function parseState(raw: string | null): ShopperState {
 }
 
 interface ShopperContextValue extends ShopperState {
+  sessionViewed: string[];
   hydrated: boolean;
   recordView: (productId: string) => void;
   toggleSaved: (productId: string) => void;
@@ -67,15 +69,32 @@ const ShopperContext = createContext<ShopperContextValue | null>(null);
 
 export function ShopperProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<ShopperState>(EMPTY);
+  const [sessionViewed, setSessionViewed] = useState<string[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     try {
-      setState(parseState(window.localStorage.getItem(STORAGE_KEY)));
-    } finally {
-      setHydrated(true);
+      const ids = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "[]");
+      if (isStringArray(ids)) setSessionViewed([...new Set(ids)].slice(0, MAX_VIEWED));
+    } catch {
+      // Sem acesso à sessão, o histórico desta aba começa vazio.
     }
+    try {
+      setState(parseState(window.localStorage.getItem(STORAGE_KEY)));
+    } catch {
+      // A navegação continua em memória se o navegador bloquear o armazenamento.
+    }
+    setHydrated(true);
   }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessionViewed));
+    } catch {
+      // O carrossel continua disponível em memória.
+    }
+  }, [hydrated, sessionViewed]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -87,7 +106,9 @@ export function ShopperProvider({ children }: { children: ReactNode }) {
   }, [state, hydrated]);
 
   const recordView = useCallback((id: string) => {
-    setState((s) => (s.viewed[0] === id ? s : { ...s, viewed: [id, ...s.viewed.filter((v) => v !== id)].slice(0, MAX_VIEWED) }));
+    const recent = (ids: string[]) => ids[0] === id ? ids : [id, ...ids.filter(v => v !== id)].slice(0, MAX_VIEWED);
+    setSessionViewed(recent);
+    setState(s => s.viewed[0] === id ? s : { ...s, viewed: recent(s.viewed) });
   }, []);
 
   const toggleSaved = useCallback((id: string) => {
@@ -100,8 +121,8 @@ export function ShopperProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ ...state, hydrated, recordView, toggleSaved, recordOrder }),
-    [state, hydrated, recordView, toggleSaved, recordOrder],
+    () => ({ ...state, sessionViewed, hydrated, recordView, toggleSaved, recordOrder }),
+    [state, sessionViewed, hydrated, recordView, toggleSaved, recordOrder],
   );
 
   return <ShopperContext.Provider value={value}>{children}</ShopperContext.Provider>;

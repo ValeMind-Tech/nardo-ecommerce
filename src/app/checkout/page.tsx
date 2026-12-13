@@ -2,7 +2,8 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, CheckCircle2, Copy, MessageCircle, Minus, Plus, ShoppingBag, Store, Tag, Truck, Package, X } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, Copy, MessageCircle, Minus, Plus, ShoppingBag, Tag, X } from "lucide-react";
+import { DeliveryFields, deliveryAddress, useDelivery } from "@/components/layout/Delivery";
 import { MinOrderCloser } from "@/components/cart/CartBoosters";
 import { useCart } from "@/components/cart/CartProvider";
 import { useShopper } from "@/components/shopper/ShopperProvider";
@@ -15,7 +16,6 @@ import { applyPromo, type PromoResult } from "@/lib/promo";
 import {
   buildOrderSummaryText,
   buildWhatsAppUrl,
-  type FulfillmentMethod,
   type PaymentPreference,
 } from "@/lib/whatsapp";
 
@@ -24,11 +24,6 @@ const FIELD =
   "mt-1.5 h-12 w-full rounded-[4px] border border-mk-soft/80 bg-white px-3.5 text-[16px] text-mk-ink placeholder:text-mk-soft focus:border-cobalt-700 focus:outline-none focus:ring-1 focus:ring-cobalt-700";
 const LABEL = "block text-[14px] font-semibold text-mk-ink";
 
-const FULFILLMENT: Array<{ id: FulfillmentMethod; title: string; desc: string; icon: typeof Store }> = [
-  { id: "retirada", title: "Retirar na loja", desc: "Rua Felipe Pedroso, 130, Aparecida/SP. Aberta todos os dias.", icon: Store },
-  { id: "delivery", title: "Delivery", desc: "Aparecida e Guaratinguetá", icon: Truck },
-  { id: "envio", title: "Envio para outra cidade", desc: "Frete sob consulta no WhatsApp", icon: Package },
-];
 const PAYMENTS: PaymentPreference[] = ["Pix", "Cartão", "Dinheiro", "A combinar"];
 
 /** Caixa de cupom: o resultado vem calculado de fora, a caixa só coleta o código e mostra o estado. */
@@ -118,7 +113,8 @@ export default function CheckoutPage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [city, setCity] = useState("");
-  const [fulfillment, setFulfillment] = useState<FulfillmentMethod>("retirada");
+  const delivery = useDelivery();
+  const fulfillment = delivery.value.method;
   const [payment, setPayment] = useState<PaymentPreference>("Pix");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
@@ -148,10 +144,11 @@ export default function CheckoutPage() {
       return;
     }
 
+    if (!event.currentTarget.reportValidity()) return;
     setError("");
     const summary = buildOrderSummaryText(
       items,
-      { name, phone, city, fulfillment, payment, notes },
+      { name, phone, city: fulfillment === "retirada" ? city : "", address: deliveryAddress(delivery.value), fulfillment, payment, notes },
       coupon.status === "applied" ? { code: coupon.promo.code, discount: coupon.discount } : undefined,
     );
     setSubmittedSummary(summary);
@@ -302,7 +299,7 @@ export default function CheckoutPage() {
                   className={FIELD}
                 />
               </div>
-              <div>
+              {fulfillment === "retirada" && <div>
                 <label htmlFor="customer-city" className={LABEL}>
                   Cidade e bairro
                 </label>
@@ -315,41 +312,12 @@ export default function CheckoutPage() {
                   placeholder="Ex.: Aparecida, Centro"
                   className={FIELD}
                 />
-              </div>
+              </div>}
             </div>
           </Panel>
 
           <Panel title="Forma de entrega">
-            <fieldset className="mt-3">
-              <legend className="sr-only">Forma de entrega</legend>
-              <div className="overflow-hidden rounded-[6px] border border-mk-line">
-                {FULFILLMENT.map((option) => {
-                  const Icon = option.icon;
-                  return (
-                    <label
-                      key={option.id}
-                      className="flex min-h-16 items-center gap-3 border-b border-mk-line px-4 py-3 last:border-b-0 has-[:checked]:bg-mk-action-tint/60 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-cobalt-700"
-                    >
-                      <input
-                        type="radio"
-                        name="fulfillment"
-                        value={option.id}
-                        checked={fulfillment === option.id}
-                        onChange={() => setFulfillment(option.id)}
-                        className="h-5 w-5 shrink-0 accent-cobalt-700 focus-visible:outline-none"
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[15px] font-semibold text-mk-ink">{option.title}</span>
-                        <span className={`block text-[13px] ${option.id === "envio" ? "text-mk-soft" : "font-semibold text-mk-deal"}`}>
-                          {option.desc}
-                        </span>
-                      </span>
-                      <Icon className="h-5 w-5 shrink-0 text-mk-soft" aria-hidden="true" />
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
+            <DeliveryFields {...delivery} />
           </Panel>
 
           <Panel title="Pagamento">
