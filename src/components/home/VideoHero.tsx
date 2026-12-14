@@ -10,10 +10,10 @@ import { withBasePath } from "@/lib/assets";
 import { VideoShelf } from "./VideoShelf";
 
 const campaigns = [
+  { id: "nv-004", photo: "perfume", title: "Perfume árabe", line: "Eau de parfum Luxo · 100 ml" },
   { id: "nv-016", photo: "copos", title: "Dupla térmica.", line: "Dois copos de 1,2 L com alça e canudo", videos: ["nv-004", "nv-010", "nv-006", "nv-005", "nv-002", "nv-007"] },
   { id: "nv-010", photo: "audio", title: "Som sem fio.", line: "Headphone + fone TWS recarregável" },
-  { id: "nv-004", photo: "perfume", title: "Perfume árabe.", line: "Eau de parfum Luxo · 100 ml", videos: ["nv-010", "nv-008", "nv-006", "nv-003", "nv-009", "nv-001"] },
-  { id: "nv-006", photo: "make", title: "Tons de rosa.", line: "Gloss, blush, paleta e pincéis" },
+  { id: "nv-006", photo: "make", title: "Tons de rosa.", line: "Gloss, blush, paleta e pincéis", videos: ["nv-010", "nv-008", "nv-004", "nv-003", "nv-009", "nv-001"] },
 ];
 
 export function VideoHero() {
@@ -51,7 +51,7 @@ export function VideoHero() {
   }, [auto, visible, isOpen, index, revision]);
 
   return (
-    <section ref={root} aria-label="Destaques rotativos" className={SHELL}
+    <section ref={root} aria-label="Destaques rotativos" className={campaign.videos ? SHELL : "premium-wide"}
       onPointerDown={() => restart(n => n + 1)}>
       <div key={index} className={`mare-deck ${campaign.videos ? "with-clips" : ""}`}>
         {product && (
@@ -71,10 +71,7 @@ export function VideoHero() {
               <h1 className="font-display">{campaign.title}</h1>
               <p>{campaign.line}</p>
               <div className="campaign-offer">
-                <div><strong>{formatBRL(product.price)}</strong>
-                  {product.compareAtPrice && <s>{formatBRL(product.compareAtPrice)}</s>}
-                </div>
-                <Link href={`/produto/${product.slug}`}><Play size={14} fill="currentColor" /> Ver produto</Link>
+                <Link href={`/produto/${product.slug}`}>Ver por {formatBRL(product.price)} <ArrowRight size={18} /></Link>
               </div>
             </div>
           </div>

@@ -27,7 +27,7 @@ const highPriorityUrls = (html) =>
   );
 
 test("a home pede um banner com prioridade alta", () => {
-  assert.deepEqual([...highPriorityUrls(page("/"))], ["/campaigns/copos.webp"]);
+  assert.deepEqual([...highPriorityUrls(page("/"))], ["/campaigns/perfume.webp"]);
 });
 
 test("a página de produto pede a primeira mídia com prioridade alta e sem lazy", () => {

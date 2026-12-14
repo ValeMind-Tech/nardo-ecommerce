@@ -61,7 +61,7 @@ function Tile({ entry, featured = false }: { entry: Entry; featured?: boolean })
       <Link
         href={`/videos?v=${video.id}`}
         aria-label={`Assistir vídeo de ${product.name}, ${formatBRL(product.price)}`}
-        className={`relative block overflow-hidden rounded-lg bg-cobalt-50 ${featured ? "aspect-video" : "aspect-[3/4]"}`}
+        className={`relative block overflow-hidden rounded-[20px] bg-cobalt-50 ${featured ? "aspect-video" : "aspect-[3/4]"}`}
       >
         <img
           {...(featured ? { src: withBasePath(thumbOf(video.poster)) } : responsiveImage(video.poster, 720))}
@@ -115,7 +115,7 @@ export function VideoExplore({ category = "" }: { category?: string }) {
 
   const pick = (slug: string) => router.replace(slug ? `/videos?c=${slug}` : "/videos", { scroll: false });
   const pill = (on: boolean) =>
-    `h-10 shrink-0 rounded-lg px-4 text-[15px] font-semibold transition-colors ${
+    `h-11 shrink-0 rounded-full px-4 text-[15px] font-semibold transition-colors ${
       on ? "bg-cobalt-700 text-white" : "bg-white text-mk-ink hover:bg-mk-action-tint"
     }`;
 
@@ -154,7 +154,7 @@ export function VideoExplore({ category = "" }: { category?: string }) {
               <ul className="mt-3">
                 <Tile entry={featured} featured />
               </ul>
-              <ul className="mt-6 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4">
+              <ul className="premium-discovery mt-5 columns-2 gap-3 sm:columns-3 sm:gap-4">
                 {rest.map((e) => (
                   <Tile key={e.video.id} entry={e} />
                 ))}

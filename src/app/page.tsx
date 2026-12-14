@@ -20,7 +20,6 @@ export default function HomePage() {
     <>
       <VideoHero />
       <div className={SHELL}><VideoShelf /></div>
-      <IntentShortcuts />
 
       <div className={`${SHELL} flex flex-col gap-3 pb-10 pt-3 sm:gap-5 sm:pt-5 lg:gap-8 lg:pb-14 lg:pt-8`}>
         <div className="nv-defer grid gap-3 sm:gap-5 lg:grid-cols-12 lg:gap-6">
@@ -35,6 +34,7 @@ export default function HomePage() {
           />
         </div>
 
+        <IntentShortcuts />
         <div className="nv-defer">
           <CategoryGrid />
         </div>

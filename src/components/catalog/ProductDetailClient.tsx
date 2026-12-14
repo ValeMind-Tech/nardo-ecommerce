@@ -41,7 +41,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
   const { saved, toggleSaved } = useShopper();
   const pickupDay = usePickupDay();
   const [variant, setVariant] = useState(product.variants[0] ?? "Padrão");
-  const [quantity, setQuantity] = useState(product.minSuggestedQty ?? 1);
+  const [quantity, setQuantity] = useState(1);
   const [draft, setDraft] = useState<string | null>(null);
 
   const category = getCategoryBySlug(product.categorySlug);
@@ -50,7 +50,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
   const projected = (hydrated ? subtotal : 0) + lineTotal;
   const missing = Math.max(0, STORE.wholesaleMinOrder - projected);
   const questionUrl = buildProductQuestionUrl(product.name, product.sku);
-  const packs = Array.from(new Set([product.minSuggestedQty ?? 5, 10, 20])).sort((a, b) => a - b);
+  const packs = [5, 10, 20];
   const hasChoice = product.variants.length > 1;
 
   const setQty = (n: number) => setQuantity(Math.min(MAX_QTY, Math.max(1, n)));
@@ -66,11 +66,11 @@ export function ProductDetailClient({ product }: { product: Product }) {
     <>
       <section
         aria-label={product.name}
-        className="bg-white shadow-[0_1px_2px_rgb(0_0_0/0.12)] sm:rounded-[6px] sm:p-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:gap-8 lg:p-6 xl:grid-cols-[minmax(0,1fr)_24rem]"
+        className="premium-detail lg:grid lg:grid-cols-[1.2fr_1fr] lg:gap-10"
       >
         <ProductGallery media={getProductMedia(product)} productName={product.name} />
 
-        <div className="flex flex-col gap-5 px-4 pb-6 pt-4 sm:px-0 sm:pb-0 lg:self-start lg:rounded-[6px] lg:border lg:border-mk-line lg:p-5">
+        <div className="flex flex-col gap-5 px-4 pb-6 pt-4 sm:px-0 sm:pb-0 lg:self-start lg:p-5">
           <div>
             <p className="tabular-nums flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-mk-soft">
               {product.badge === "Mais Vendido" ? (
@@ -85,7 +85,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
               </span>
             </p>
             <div className="mt-1.5 flex items-start gap-2">
-              <h1 className="flex-1 text-[18px] font-semibold leading-snug text-mk-ink lg:text-[22px] lg:leading-7">
+              <h1 className="flex-1 font-display text-[26px] font-bold leading-[1.06] tracking-tight text-mk-ink lg:text-[36px]">
                 {product.name}
               </h1>
               <button

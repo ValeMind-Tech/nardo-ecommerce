@@ -39,7 +39,7 @@ export function CartDrawer() {
       onClick={closeCart}
     >
       <div
-        className={`flex h-full w-full max-w-md flex-col bg-mk-ground shadow-[-8px_0_24px_-12px_rgb(0_0_0/0.4)] transition-transform ease-[var(--ease-glaze)] ${isOpen ? "translate-x-0 duration-300" : "translate-x-full duration-200"}`}
+        className={`premium-cart flex h-full w-full max-w-md flex-col bg-mk-ground shadow-[-8px_0_24px_-12px_rgb(0_0_0/0.4)] transition-transform ease-[var(--ease-glaze)] ${isOpen ? "translate-x-0 duration-300" : "translate-x-full duration-200"}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-mk-line bg-white pl-4 pr-2">

@@ -13,7 +13,7 @@ export function VideoShelf({ ids }: { ids?: string[] }) {
   const [paused, setPaused] = useState(false);
   const { isOpen } = useCart();
   const feed = getFeedVideos();
-  const videos = ids ? ids.flatMap(id => getVideosForProduct(id).slice(0, 1)) : [...feed.slice(3), ...feed.slice(0, 3)];
+  const videos = ids ? ids.flatMap(id => getVideosForProduct(id).slice(0, 1)) : [...feed].sort((a, b) => Number(b.productId === "nv-008") - Number(a.productId === "nv-008"));
 
   function scroll(dir: number) {
     const el = track.current!;
@@ -27,9 +27,9 @@ export function VideoShelf({ ids }: { ids?: string[] }) {
   }
 
   return (
-    <section className={`mare-shelf ${ids ? "mini" : "full"}`} aria-label={ids ? "Na vitrine" : "Explorar em vídeo"}>
+    <section className={`mare-shelf ${ids ? "mini" : "full"}`} aria-label={ids ? "Na vitrine" : "Vitrine em vídeo"}>
       <div className="mare-controls">
-        <h2 className="font-display"><Link href="/videos">{ids ? "Na vitrine" : "Explorar em vídeo"}</Link></h2>
+        <h2 className="font-display"><Link href="/videos">{ids ? "Na vitrine" : "Vitrine em vídeo"}</Link></h2>
         <button aria-label={paused ? "Reproduzir vídeos" : "Pausar vídeos"} onClick={() => setPaused(!paused)}>{paused ? <Play /> : <Pause />}</button>
         <button aria-label="Vídeo anterior" onClick={() => scroll(-1)}><ArrowLeft /></button>
         <button aria-label="Próximo vídeo" onClick={() => scroll(1)}><ArrowRight /></button>

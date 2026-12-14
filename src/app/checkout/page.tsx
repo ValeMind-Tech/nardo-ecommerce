@@ -19,7 +19,7 @@ import {
   type PaymentPreference,
 } from "@/lib/whatsapp";
 
-const PANEL = "bg-white shadow-[0_1px_2px_rgb(0_0_0/0.12)] sm:rounded-[6px]";
+const PANEL = "premium-checkout bg-white rounded-[22px]";
 const FIELD =
   "mt-1.5 h-12 w-full rounded-[4px] border border-mk-soft/80 bg-white px-3.5 text-[16px] text-mk-ink placeholder:text-mk-soft focus:border-cobalt-700 focus:outline-none focus:ring-1 focus:ring-cobalt-700";
 const LABEL = "block text-[14px] font-semibold text-mk-ink";

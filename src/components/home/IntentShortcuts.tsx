@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Coins, Heart, MessageCircle, Package, PlayCircle, Tag, TrendingUp, type LucideIcon } from "lucide-react";
-import { SHELL } from "@/components/layout/shell";
+
 import { STORE } from "@/data/store";
 
 interface Shortcut {
@@ -76,7 +76,7 @@ export function IntentShortcuts() {
         </ul>
       </nav>
 
-      <nav aria-label="Atalhos de compra" className={`${SHELL} mt-5 hidden sm:block`}>
+      <nav aria-label="Atalhos de compra" className={`hidden sm:block`}>
         <ul className="mk-panel grid grid-cols-3 divide-mk-line overflow-hidden lg:grid-cols-5 lg:divide-x">
           {CARDS.map((s) => (
             <li key={s.title} className="border-mk-line [&:nth-child(n+4)]:border-t lg:[&:nth-child(n+4)]:border-t-0">
