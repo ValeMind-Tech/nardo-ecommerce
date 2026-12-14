@@ -1,49 +1,33 @@
 :root {
-  color-scheme: light dark;
-  --color-mk-ground: light-dark(#edf3ff,#0b142d);
-  --color-mk-ink: light-dark(#102652,#f5f8ff);
-  --color-mk-soft: light-dark(#485774,#c2cfe8);
-  --color-mk-line: light-dark(#d6dfef,#394964);
-  --color-mk-action-tint: light-dark(#e4edff,#263b64);
-  --color-mk-deal: light-dark(#076739,#74e5b3);
+  color-scheme: light;
+  --color-mk-ground: #edf3ff;
+  --color-mk-ink: #102652;
+  --color-mk-soft: #485774;
+  --color-mk-line: #d6dfef;
+  --color-mk-action-tint: #e4edff;
+  --color-mk-deal: #076739;
   --color-mk-hot: #a53810;
-  --surface: light-dark(#f9fbff,#152340);
-  --link: light-dark(#1644ab,#bbd8ff);
-  --rim: inset 0 1px 0 #ffffff33, inset 0 0 0 1px light-dark(#ffffffa6,#ffffff20);
-  --glass: linear-gradient(135deg,light-dark(#ffffffbd,#ffffff1f),light-dark(#ffffff5e,#ffffff0d));
+  --surface: #f9fbff;
+  --link: #1644ab;
+  --rim: inset 0 1px 0 #ffffff33, inset 0 0 0 1px #ffffffa6;
+  --glass: linear-gradient(135deg,#ffffffbd,#ffffff5e);
   --radius-tile: 18px;
 }
-html[data-theme="night"] { color-scheme: dark }
-html[data-theme="mist"] { color-scheme: light }
 body {
   background: transparent;
   isolation: isolate;
   caret-color: var(--link);
 }
-body::before,body::after {
+body::before {
   content: "";
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  transition: opacity .32s ease;
-}
-body::before {
   background:
     radial-gradient(ellipse 75% 80% at 95% 15%,#afc2fc,transparent 81%),
     radial-gradient(ellipse 70% 75% at 7% 87%,#bddaff,transparent 86%),
     linear-gradient(145deg,#adc9ff,#eff9ff 46%,#d2cbff 86%,#90b8ee);
-}
-body::after {
-  opacity: 0;
-  background:
-    radial-gradient(ellipse 85% 77% at 96% 12%,#405f9b,transparent 76%),
-    radial-gradient(ellipse 65% 67% at 0 82%,#293e78,transparent 86%),
-    linear-gradient(142deg,#080f24,#1a274e 50%,#0c152f 72%,#2d3561);
-}
-[data-theme="night"] body::after { opacity: 1 }
-@media (prefers-color-scheme: dark) {
-  html:not([data-theme="mist"]) body::after { opacity: 1 }
 }
 :focus-visible { outline-color: var(--link) }
 @layer utilities {
@@ -63,7 +47,7 @@ body::after {
   margin: 14px auto 18px;
   padding-inline: 20px;
   border-radius: 28px;
-  background: var(--glass),light-dark(#f2f6ff99,#0e1a3799);
+  background: var(--glass),#f2f6ff99;
   backdrop-filter: blur(24px);
   box-shadow: var(--rim);
 }
@@ -135,7 +119,7 @@ body:has(.delivery-dialog[open]) { overflow: hidden }
 .mare-header [aria-live="polite"] .text-white { color: var(--color-mk-ink) }
 .mare-header [aria-live="polite"] .text-cobalt-100 { color: var(--color-mk-soft) }
 .mare-header [aria-live="polite"] .w-px { background: var(--color-mk-line) }
-.mare-header [aria-live="polite"] .bg-gold-300 { background: light-dark(#a36b10,#ebce70) }
+.mare-header [aria-live="polite"] .bg-gold-300 { background: #a36b10 }
 .mare-header [aria-live="polite"] .ring-4:not(.bg-gold-300) { background: var(--color-mk-deal) }
 .bg-white.text-cobalt-950 { color: var(--color-mk-ink) }
 .mare-header a[target] { background: transparent }
@@ -185,52 +169,13 @@ body:has(.delivery-dialog[open]) { overflow: hidden }
   box-shadow: var(--rim);
 }
 @media (prefers-reduced-motion: no-preference) {
-  #menu-categorias { animation: theme-open .18s ease-out }
+  #menu-categorias { animation: menu-open .18s ease-out }
+  @keyframes menu-open { from { opacity: 0; transform: translateY(-4px) scale(.96) } }
   #menu-categorias img { transition: transform .18s ease-out }
   #menu-categorias a:is(:hover,:focus-visible) img { transform: scale(1.06) }
 }
-.theme-picker { position: relative; flex: none }
-.theme-picker summary,.mare-controls button,.mare-clip button { display: grid; place-items: center; border-radius: 100px; width: 44px; height: 44px }
-.theme-picker summary,.mare-controls button { background: var(--glass); box-shadow: var(--rim) }
-.theme-picker summary::-webkit-details-marker { display: none }
-.theme-switch {
-  display: flex;
-  width: 32px;
-  height: 19px;
-  padding: 2px;
-  border-radius: 20px;
-  background: light-dark(#52698e, #647da5);
-  box-shadow: inset 0 1px 3px #04163750;
-  transition: transform .22s ease-out, background-color .25s;
-}
-.theme-thumb {
-  display: grid;
-  place-items: center;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  color: #122751;
-  background: white;
-  box-shadow: 0 1px 3px #04163755;
-  transform: translateX(6.5px);
-  transition: transform .32s cubic-bezier(.22,1.35,.38,1);
-}
-.theme-switch[data-mode="mist"] { background-color: #3781d1 }
-.theme-switch[data-mode="mist"] .theme-thumb { transform: translateX(0) rotate(-90deg) }
-.theme-switch[data-mode="night"] { background-color: #35479e }
-.theme-switch[data-mode="night"] .theme-thumb { transform: translateX(13px) rotate(20deg) }
-.theme-picker[open] .theme-switch { transform: scale(1.1) }
-.theme-picker summary:active .theme-switch { transform: scale(.91); transition-duration: .08s }
-@media (prefers-reduced-motion: no-preference) {
-  .theme-picker[open] .theme-thumb { animation: theme-tap .38s ease-out }
-  .theme-switch[data-mode="night"] { --nudge: -4px }
-  @keyframes theme-tap { 40% { translate: var(--nudge, 4px) 0 } }
-  .theme-picker[open] > div { transform-origin: top right; animation: theme-open .18s ease-out }
-  @keyframes theme-open { from { opacity: 0; transform: translateY(-4px) scale(.96) } }
-}
-.theme-picker > div { position: absolute; right: 0; top: 50px; padding: 6px; width: 168px; border-radius: 19px; background: var(--surface); box-shadow: 0 14px 40px #02102c40,var(--rim); z-index: 10 }
-.theme-picker button { display: flex; width: 100%; align-items: center; gap: 10px; padding: 0 10px; min-height: 44px; border-radius: 14px }
-.theme-picker button:hover,.theme-picker [aria-pressed=true] { background: var(--color-mk-action-tint); color: var(--link) }
+.mare-controls button,.mare-clip button { display: grid; place-items: center; border-radius: 100px; width: 44px; height: 44px }
+.mare-controls button { background: var(--glass); box-shadow: var(--rim) }
 
 .mare-deck { display: grid; grid-template-rows: minmax(0,1fr); grid-template-columns: 1fr; height: clamp(365px,34vw,465px); gap: 18px }
 .mare-deck.with-clips { grid-template-columns: minmax(0,1.55fr) minmax(0,1fr) }
@@ -280,7 +225,7 @@ body:has(.delivery-dialog[open]) { overflow: hidden }
 .mare-save[aria-pressed=true] { color: #c52354; background: white }
 .mare-clip .mare-add { display: flex; justify-content: center; bottom: 9px; left: 10px; width: calc(100% - 20px); gap: 5px; font-size: .9rem; font-weight: 750; color: #102450; background: white }
 .mare-clip a:focus-visible { outline-offset: -4px; outline-color: white }
-.mare-controls button:hover,.theme-picker summary:hover { background-color: var(--color-mk-action-tint) }
+.mare-controls button:hover { background-color: var(--color-mk-action-tint) }
 .mare-clip button:active,.campaign a:active,.mare-controls button:active { transform: scale(.96) }
 @media (prefers-reduced-motion:no-preference) {
   .mare-deck { animation: mare-enter .25s ease-out }

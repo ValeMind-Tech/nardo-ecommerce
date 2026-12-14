@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { ArrowRight, ChevronDown, Menu, ShoppingCart, X } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { CategoryIcon } from "@/components/home/CategoryIcon";
-import { ThemePicker } from "./ThemePicker";
 import { SHELL } from "@/components/layout/shell";
 import { useShopper } from "@/components/shopper/ShopperProvider";
 import { BrandMark } from "@/components/ui/BrandMark";
@@ -83,8 +82,6 @@ function CartButton({ className = "" }: { className?: string }) {
 
 export function Header() {
   const pathname = usePathname();
-  const [theme, setTheme] = useState("auto");
-  useEffect(() => setTheme(document.documentElement.dataset.theme ?? "auto"), []);
   const { saved } = useShopper();
   const [menuOpen, setMenuOpen] = useState(false);
   const [deptOpen, setDeptOpen] = useState(false);
@@ -114,7 +111,6 @@ export function Header() {
           <BrandMark tone="dark" />
           <SearchForm id="busca-topo" />
           <div className="flex items-center gap-2 justify-self-end">
-            <ThemePicker selected={theme} setSelected={setTheme} />
             <CartButton />
           </div>
         </div>
@@ -192,7 +188,7 @@ export function Header() {
           <span className="ml-auto max-sm:hidden">
             <StoreStatus variant="chip" />
           </span>
-          <div className="ml-auto flex items-center"><ThemePicker selected={theme} setSelected={setTheme} /><CartButton /></div>
+          <div className="ml-auto flex items-center"><CartButton /></div>
         </div>
         <div className={`${SHELL} pb-1`}>
           <SearchForm id="busca-mobile" />

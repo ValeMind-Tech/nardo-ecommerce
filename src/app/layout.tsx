@@ -38,9 +38,6 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR" suppressHydrationWarning className={`${figtree.variable} ${bricolage.variable}`}>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: "try{const t=localStorage.getItem('nv-theme');if(t==='night'||t==='mist')document.documentElement.dataset.theme=t}catch{}" }} />
-      </head>
       <body className="flex min-h-screen flex-col text-mk-ink">
         <ShopperProvider>
           <CartProvider>
