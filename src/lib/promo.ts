@@ -1,4 +1,6 @@
-import { PROMOS, type Promo } from "../data/promos.ts";
+import type { Promo } from "./catalog-types";
+
+export type { Promo };
 
 export type PromoResult =
   | { status: "empty" }
@@ -9,7 +11,7 @@ export type PromoResult =
 const normalize = (raw: string) => raw.replace(/\s+/g, "").toUpperCase();
 
 /** Conta em centavos inteiros: o desconto nunca passa do subtotal nem deixa fração de centavo. */
-export function applyPromo(raw: string, subtotal: number, promos: readonly Promo[] = PROMOS): PromoResult {
+export function applyPromo(raw: string, subtotal: number, promos: readonly Promo[]): PromoResult {
   const code = normalize(raw);
   if (!code) return { status: "empty" };
   const promo = promos.find((p) => p.code === code);

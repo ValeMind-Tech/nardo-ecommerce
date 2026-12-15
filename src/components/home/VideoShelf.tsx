@@ -4,16 +4,16 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Pause, Play } from "lucide-react";
 import { ShoppableVideo } from "@/components/video/ShoppableVideo";
-import { getProductById } from "@/lib/catalog";
-import { getFeedVideos, getVideosForProduct } from "@/lib/videos";
+import { useCatalog } from "@/components/catalog/CatalogProvider";
 import { useCart } from "@/components/cart/CartProvider";
 
 export function VideoShelf({ ids }: { ids?: string[] }) {
   const track = useRef<HTMLUListElement>(null);
   const [paused, setPaused] = useState(false);
   const { isOpen } = useCart();
-  const feed = getFeedVideos();
-  const videos = ids ? ids.flatMap(id => getVideosForProduct(id).slice(0, 1)) : [...feed].sort((a, b) => Number(b.productId === "nv-008") - Number(a.productId === "nv-008"));
+  const { feedVideos, productById, videosForProduct } = useCatalog();
+  const feed = feedVideos();
+  const videos = ids ? ids.flatMap(id => videosForProduct(id).slice(0, 1)) : [...feed].sort((a, b) => Number(b.productId === "nv-008") - Number(a.productId === "nv-008"));
 
   function scroll(dir: number) {
     const el = track.current!;
@@ -36,7 +36,7 @@ export function VideoShelf({ ids }: { ids?: string[] }) {
       </div>
       <ul ref={track} className="nv-shelf-track">
         {videos.map(video => {
-          const product = getProductById(video.productId);
+          const product = productById(video.productId);
           return product && <li key={video.id}><ShoppableVideo product={product} video={video} gate={!paused && !isOpen} /></li>;
         })}
       </ul>

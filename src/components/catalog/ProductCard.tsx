@@ -4,20 +4,16 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Check, Heart, Play, Plus } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
+import { useCatalog } from "@/components/catalog/CatalogProvider";
 import { useShopper } from "@/components/shopper/ShopperProvider";
 import { Price } from "@/components/ui/Price";
 import { InlineVideo, useMediaQuery } from "@/components/video/InlineVideo";
-import type { Product } from "@/data/products";
+import type { Product } from "@/lib/catalog-types";
 import { responsiveImage, withBasePath } from "@/lib/assets";
-import { OPENING_HOURS, saoPauloClock } from "@/lib/hours";
-import { formatDuration, getVideosForProduct } from "@/lib/videos";
+import { saoPauloClock } from "@/lib/hours";
+import { formatDuration } from "@/lib/videos";
 
 const noSubscribe = () => () => {};
-/** Depois do fechamento a retirada de verdade é no dia seguinte; o HTML estático sai com "hoje". */
-function pickupDay(): "hoje" | "amanhã" {
-  const { day, hour } = saoPauloClock(new Date());
-  return hour < OPENING_HOURS[day].close ? "hoje" : "amanhã";
-}
 
 /**
  * Card de anúncio no padrão de marketplace. `frame="panel"` é o card solto sobre o chão cinza;
@@ -36,12 +32,20 @@ export function ProductCard({
 }) {
   const { addItem } = useCart();
   const { saved, toggleSaved } = useShopper();
+  const { videosForProduct, hours, store } = useCatalog();
   const isSaved = saved.includes(product.id);
   const href = `/produto/${product.slug}`;
-  const video = getVideosForProduct(product.id)[0];
+  const video = videosForProduct(product.id)[0];
   const canHover = useMediaQuery("(hover: hover) and (pointer: fine)");
   const [engaged, setEngaged] = useState(false);
-  const pickup = useSyncExternalStore(noSubscribe, pickupDay, () => "hoje");
+  const pickup = useSyncExternalStore(
+    noSubscribe,
+    () => {
+      const { day, hour } = saoPauloClock(new Date());
+      return hour < (hours[day]?.close ?? 17) ? "hoje" : "amanhã";
+    },
+    () => "hoje",
+  );
   const [added, setAdded] = useState(false);
   const addedTimer = useRef<number | undefined>(undefined);
 
@@ -111,7 +115,7 @@ export function ProductCard({
           <Price value={product.price} compareAt={product.compareAtPrice} size={compact ? "sm" : "md"} />
           <p className="mt-1 text-[12px] leading-4 text-mk-soft">{product.unitLabel}</p>
           {product.inStock ? (
-            <p className="mt-1.5 text-[12px] font-semibold leading-4 text-mk-deal sm:text-[13px]">Retire {pickup} em Aparecida</p>
+            <p className="mt-1.5 text-[12px] font-semibold leading-4 text-mk-deal sm:text-[13px]">Retire {pickup} em {store.city.replace(/\/.*$/, "")}</p>
           ) : null}
         </div>
       </div>

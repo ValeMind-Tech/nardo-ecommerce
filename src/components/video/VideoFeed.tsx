@@ -5,13 +5,12 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronUp, Heart, Send, Volume2, VolumeX, X } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
+import { useCatalog } from "@/components/catalog/CatalogProvider";
 import { useShopper } from "@/components/shopper/ShopperProvider";
 import { InlineVideo, PreviewChip, useReducedMotion } from "@/components/video/InlineVideo";
-import type { Product } from "@/data/products";
-import type { ProductVideo } from "@/data/videos";
+import type { Product, ProductVideo } from "@/lib/catalog-types";
 import { withBasePath } from "@/lib/assets";
-import { formatBRL, getProductById } from "@/lib/catalog";
-import { getFeedVideos } from "@/lib/videos";
+import { formatBRL } from "@/lib/catalog";
 
 interface FeedEntry {
   video: ProductVideo;
@@ -166,14 +165,15 @@ function FeedItem({
 export function VideoFeed() {
   const params = useSearchParams();
   const { isOpen: cartOpen } = useCart();
+  const { feedVideos, productById } = useCatalog();
   const reduced = useReducedMotion();
   const entries = useMemo<FeedEntry[]>(
     () =>
-      getFeedVideos().flatMap((video) => {
-        const product = getProductById(video.productId);
+      feedVideos().flatMap((video) => {
+        const product = productById(video.productId);
         return product ? [{ video, product }] : [];
       }),
-    [],
+    [feedVideos, productById],
   );
   const listRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(() => Math.max(0, entries.findIndex((e) => e.video.id === params.get("v"))));

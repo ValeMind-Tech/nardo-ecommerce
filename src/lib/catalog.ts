@@ -1,9 +1,8 @@
-import { CATEGORIES, type Category } from "../data/categories.ts";
-import { PRODUCTS, type Product, type ProductBadge } from "../data/products.ts";
+import type { Category, Product, ProductBadge } from "./catalog-types";
 import { CATEGORY_AFFINITY } from "../data/affinity.ts";
 import { rankProducts, relatedProducts, textMatch, type SortOption } from "./recommend.ts";
 
-export type { SortOption };
+export type { Category, Product, ProductBadge, SortOption };
 
 export function formatBRL(value: number): string {
   return new Intl.NumberFormat("pt-BR", {
@@ -12,29 +11,21 @@ export function formatBRL(value: number): string {
   }).format(value);
 }
 
-export function getCategoryBySlug(slug: string): Category | undefined {
-  return CATEGORIES.find((c) => c.slug === slug);
+export function getCategoryBySlug(categories: readonly Category[], slug: string): Category | undefined {
+  return categories.find((category) => category.slug === slug);
 }
 
-export function getAllProducts(): Product[] {
-  return PRODUCTS;
+export function getProductById(products: readonly Product[], id: string): Product | undefined {
+  return products.find((product) => product.id === id);
 }
 
-export function getProductById(id: string): Product | undefined {
-  return PRODUCTS.find((p) => p.id === id);
+export function getProductBySlug(products: readonly Product[], slug: string): Product | undefined {
+  return products.find((product) => product.slug === slug);
 }
 
-export function getProductBySlug(slug: string): Product | undefined {
-  return PRODUCTS.find((p) => p.slug === slug);
+export function getRelatedProducts(products: readonly Product[], product: Product, limit = 8): Product[] {
+  return relatedProducts(product, products, CATEGORY_AFFINITY, limit);
 }
-
-export function getRelatedProducts(product: Product, limit = 8): Product[] {
-  return relatedProducts(product, PRODUCTS, CATEGORY_AFFINITY, limit);
-}
-
-const CATEGORY_NAMES: Record<string, string> = Object.fromEntries(
-  CATEGORIES.map((c) => [c.slug, c.name]),
-);
 
 export interface CatalogFilterParams {
   categoria?: string;
@@ -51,14 +42,23 @@ export const BADGE_PARAM: Record<string, ProductBadge> = {
   novidade: "Novidade",
 };
 
-export function filterProducts(params: CatalogFilterParams): Product[] {
+export function categoryNames(categories: readonly Category[]): Record<string, string> {
+  return Object.fromEntries(categories.map((category) => [category.slug, category.name]));
+}
+
+export function filterProducts(
+  products: readonly Product[],
+  categories: readonly Category[],
+  params: CatalogFilterParams,
+): Product[] {
   const query = params.q?.trim() ?? "";
-  const list = PRODUCTS.filter(
-    (p) =>
-      (!params.categoria || p.categorySlug === params.categoria) &&
-      (!params.badge || p.badge === params.badge) &&
-      (!params.ate || p.price <= params.ate) &&
-      (!query || textMatch(p, query, CATEGORY_NAMES[p.categorySlug]) > 0),
+  const names = categoryNames(categories);
+  const list = products.filter(
+    (product) =>
+      (!params.categoria || product.categorySlug === params.categoria) &&
+      (!params.badge || product.badge === params.badge) &&
+      (!params.ate || product.price <= params.ate) &&
+      (!query || textMatch(product, query, names[product.categorySlug]) > 0),
   );
-  return rankProducts(list, params.ordenar ?? "relevancia", { query, categoryNames: CATEGORY_NAMES });
+  return rankProducts(list, params.ordenar ?? "relevancia", { query, categoryNames: names });
 }

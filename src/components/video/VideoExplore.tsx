@@ -6,12 +6,10 @@ import { useRouter } from "next/navigation";
 import { ChevronRight, Tag } from "lucide-react";
 import { ExploreIcon } from "@/components/video/ExploreIcon";
 import { InlineVideo, PreviewChip } from "@/components/video/InlineVideo";
-import { CATEGORIES } from "@/data/categories";
-import type { Product } from "@/data/products";
-import type { ProductVideo } from "@/data/videos";
+import { useCatalog } from "@/components/catalog/CatalogProvider";
+import type { Product, ProductVideo } from "@/lib/catalog-types";
 import { responsiveImage, thumbOf, withBasePath } from "@/lib/assets";
-import { formatBRL, getProductById } from "@/lib/catalog";
-import { getFeedVideos } from "@/lib/videos";
+import { formatBRL } from "@/lib/catalog";
 
 interface Entry {
   video: ProductVideo;
@@ -100,15 +98,16 @@ function Tile({ entry, featured = false }: { entry: Entry; featured?: boolean })
 export function VideoExplore({ category = "" }: { category?: string }) {
   const router = useRouter();
   const pillsRef = useRef<HTMLDivElement>(null);
+  const { feedVideos, productById, categories: allCategories } = useCatalog();
   const entries = useMemo<Entry[]>(
     () =>
-      getFeedVideos().flatMap((video) => {
-        const product = getProductById(video.productId);
+      feedVideos().flatMap((video) => {
+        const product = productById(video.productId);
         return product ? [{ video, product }] : [];
       }),
-    [],
+    [feedVideos, productById],
   );
-  const categories = CATEGORIES.filter((c) => entries.some((e) => e.product.categorySlug === c.slug));
+  const categories = allCategories.filter((c) => entries.some((e) => e.product.categorySlug === c.slug));
   const active = categories.some((c) => c.slug === category) ? category : "";
   const shown = active ? entries.filter((e) => e.product.categorySlug === active) : entries;
   const [featured, ...rest] = shown;

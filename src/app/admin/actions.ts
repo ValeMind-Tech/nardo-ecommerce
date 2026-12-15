@@ -1,0 +1,553 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { adminConfigured, checkCredentials, createSession, destroySession, ensureAdminUser, requireAdminAction } from "@/lib/auth";
+import type { Campaign, Category, Product, Promo, OpeningHours } from "@/lib/catalog-types";
+import { hashPassword, verifyPassword } from "@/lib/password";
+import {
+  deleteCampaign,
+  deleteCategory,
+  deleteProduct,
+  deletePromo,
+  deleteReel,
+  findAdminUser,
+  findProductById,
+  insertCategory,
+  insertProduct,
+  listCampaigns,
+  listCategories,
+  moveProduct,
+  nextProductId,
+  productSlugExists,
+  readSettings,
+  updateAdminUserPassword,
+  updateCategory,
+  updateProduct,
+  upsertCampaign,
+  upsertPromo,
+  upsertReel,
+  updateOrderStatus,
+  writeSettings,
+  writeStorefront,
+} from "@/lib/db";
+import { saveImage, saveVideo } from "@/lib/uploads";
+
+export type ActionState = { error?: string; success?: string } | null;
+
+const text = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
+const number = (form: FormData, key: string) => {
+  const raw = text(form, key).replace(/\s/g, "").replace(",", ".");
+  return raw ? Number(raw) : undefined;
+};
+const checked = (form: FormData, key: string) => form.get(key) === "on" || form.get(key) === "true";
+const fileOf = (form: FormData, key: string): File | null => {
+  const value = form.get(key);
+  return value instanceof File && value.size > 0 ? value : null;
+};
+const lines = (form: FormData, key: string) =>
+  text(form, key)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+function slugify(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+}
+
+function refresh() {
+  revalidatePath("/", "layout");
+  for (const path of ["/", "/catalogo", "/videos", "/checkout", "/lista"]) revalidatePath(path);
+}
+
+function fail(error: unknown): ActionState {
+  if (error instanceof Error) {
+    if (error.message.includes("products.sku")) return { error: "Já existe um produto com esse SKU. Use outro código." };
+    if (error.message.includes("UNIQUE constraint")) return { error: "Já existe um cadastro com esses dados." };
+    return { error: error.message };
+  }
+  return { error: "Não foi possível salvar. Tente novamente." };
+}
+
+/* ---------- Acesso ---------- */
+
+export async function loginAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  ensureAdminUser();
+  if (!adminConfigured()) {
+    return {
+      error: "O painel ainda não está configurado. Defina ADMIN_USERNAME, ADMIN_PASSWORD e ADMIN_SECRET no servidor.",
+    };
+  }
+  const username = String(form.get("username") ?? "").trim();
+  const password = String(form.get("password") ?? "");
+  if (!username || !password) return { error: "Informe usuário e senha." };
+  const user = checkCredentials(username, password);
+  if (!user) return { error: "Usuário ou senha incorretos." };
+  await createSession(user.id);
+  redirect("/admin");
+}
+
+export async function logoutAction() {
+  await destroySession();
+  redirect("/admin/login");
+}
+
+export async function changePasswordAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const user = await requireAdminAction();
+  const current = String(form.get("currentPassword") ?? "");
+  const next = String(form.get("newPassword") ?? "");
+  const confirmation = String(form.get("confirmPassword") ?? "");
+
+  const found = findAdminUser(user.username);
+  if (!found || !verifyPassword(current, found.passwordHash)) {
+    return { error: "A senha atual está incorreta." };
+  }
+  if (next.length < 8) return { error: "A nova senha precisa ter pelo menos 8 caracteres." };
+  if (next.length > 128) return { error: "A nova senha é longa demais." };
+  if (next === current) return { error: "Escolha uma senha diferente da atual." };
+  if (next !== confirmation) return { error: "A confirmação não confere com a nova senha." };
+
+  updateAdminUserPassword(user.id, hashPassword(next));
+  redirect("/admin/conta?salvo=1");
+}
+
+/* ---------- Produtos ---------- */
+
+const productFields = z.object({
+  id: z.string().optional(),
+  name: z.string().min(2, "Informe o nome do produto."),
+  slug: z.string().regex(/^[a-z0-9-]+$/, "O endereço deve usar apenas letras minúsculas, números e hífen."),
+  sku: z.string().min(1, "Informe o SKU."),
+  categorySlug: z.string().min(1, "Escolha uma categoria."),
+  price: z.number().positive("O preço deve ser maior que zero."),
+  compareAtPrice: z.number().positive().optional(),
+  unitLabel: z.string().min(1, "Informe a unidade de venda."),
+  minSuggestedQty: z.number().int().min(1).optional(),
+  badge: z.enum(["", "Mais Vendido", "Oferta", "Novidade"]),
+  shortDescription: z.string().min(1, "Escreva a descrição curta."),
+  description: z.string().min(1, "Escreva a descrição completa."),
+  variants: z.array(z.string()).min(1, "Inclua ao menos uma opção de compra."),
+});
+
+export async function productAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdminAction();
+  let saved = "";
+  try {
+    const id = text(form, "id");
+    const parsed = productFields.safeParse({
+      id: id || undefined,
+      name: text(form, "name"),
+      slug: slugify(text(form, "slug") || text(form, "name")),
+      sku: text(form, "sku"),
+      categorySlug: text(form, "categorySlug"),
+      price: number(form, "price"),
+      compareAtPrice: number(form, "compareAtPrice") || undefined,
+      unitLabel: text(form, "unitLabel"),
+      minSuggestedQty: number(form, "minSuggestedQty"),
+      badge: text(form, "badge"),
+      shortDescription: text(form, "shortDescription"),
+      description: text(form, "description"),
+      variants: lines(form, "variants"),
+    });
+    if (!parsed.success) return { error: parsed.error.issues[0].message };
+    const data = parsed.data;
+    if (productSlugExists(data.slug, id || undefined)) return { error: "Já existe um produto com esse endereço." };
+
+    const currentImage = text(form, "currentImage");
+    const imageFile = fileOf(form, "imageFile");
+    if (!imageFile && !currentImage) return { error: "Envie a foto principal do produto." };
+    const image = imageFile ? await saveImage(imageFile, "products", 1200) : currentImage;
+
+    const product: Product = {
+      id: id || nextProductId(),
+      slug: data.slug,
+      sku: data.sku,
+      name: data.name,
+      categorySlug: data.categorySlug,
+      price: Math.round(data.price * 100) / 100,
+      compareAtPrice: data.compareAtPrice ? Math.round(data.compareAtPrice * 100) / 100 : undefined,
+      unitLabel: data.unitLabel,
+      minSuggestedQty: data.minSuggestedQty,
+      image,
+      badge: data.badge || undefined,
+      featured: checked(form, "featured"),
+      inStock: checked(form, "inStock"),
+      shortDescription: data.shortDescription,
+      description: data.description,
+      specs: lines(form, "specs"),
+      variants: data.variants,
+    };
+
+    if (id) updateProduct(id, product);
+    else insertProduct(product);
+    saved = product.name;
+  } catch (error) {
+    return fail(error);
+  }
+  refresh();
+  redirect(`/admin/produtos?salvo=${encodeURIComponent(saved)}`);
+}
+
+export async function deleteProductAction(form: FormData) {
+  await requireAdminAction();
+  const id = text(form, "id");
+  if (id) deleteProduct(id);
+  refresh();
+  redirect("/admin/produtos?excluido=1");
+}
+
+export async function moveProductAction(form: FormData) {
+  await requireAdminAction();
+  const id = text(form, "id");
+  const direction = text(form, "direction") === "up" ? "up" : "down";
+  const origin = text(form, "origin") === "vitrine" ? "/admin/vitrine?ordem=1" : "/admin/produtos";
+  if (id) moveProduct(id, direction);
+  refresh();
+  redirect(origin);
+}
+
+export async function duplicateProductAction(form: FormData) {
+  await requireAdminAction();
+  const source = findProductById(text(form, "id"));
+  if (!source) redirect("/admin/produtos");
+  const id = nextProductId();
+  const suffix = id.replace(/^nv-/, "");
+  const slug = `${source.slug}-${suffix}`;
+  const copy: Product = {
+    ...source,
+    id,
+    slug,
+    sku: `${source.sku}-${suffix}`,
+    name: `${source.name} (cópia)`,
+  };
+  insertProduct(copy);
+  refresh();
+  redirect("/admin/produtos?copiado=1");
+}
+
+/* ---------- Categorias ---------- */
+
+const categoryFields = z.object({
+  slug: z.string().regex(/^[a-z0-9-]+$/, "O endereço deve usar apenas letras minúsculas, números e hífen."),
+  name: z.string().min(2, "Informe o nome da categoria."),
+  shortName: z.string().min(1, "Informe o nome curto."),
+  description: z.string().min(1, "Escreva a descrição."),
+  icon: z.enum(["smartphone", "sparkles", "speaker", "droplets", "baby", "palette", "wrench", "cup"]),
+});
+
+export async function categoryAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdminAction();
+  let saved = "";
+  try {
+    const original = text(form, "originalSlug");
+    const parsed = categoryFields.safeParse({
+      slug: original || slugify(text(form, "slug") || text(form, "name")),
+      name: text(form, "name"),
+      shortName: text(form, "shortName"),
+      description: text(form, "description"),
+      icon: text(form, "icon"),
+    });
+    if (!parsed.success) return { error: parsed.error.issues[0].message };
+    const category: Category = parsed.data;
+    if (original) {
+      if (original !== category.slug) {
+        const exists = listCategories().some((item) => item.slug === category.slug && item.slug !== original);
+        if (exists) return { error: "Já existe uma categoria com esse endereço." };
+        return { error: "O endereço de uma categoria existente não pode ser alterado. Crie outra categoria." };
+      }
+      updateCategory(original, category);
+    } else {
+      if (listCategories().some((item) => item.slug === category.slug)) return { error: "Já existe uma categoria com esse endereço." };
+      insertCategory(category);
+    }
+    saved = category.name;
+  } catch (error) {
+    return fail(error);
+  }
+  refresh();
+  redirect(`/admin/categorias?salvo=${encodeURIComponent(saved)}`);
+}
+
+export async function deleteCategoryAction(form: FormData) {
+  await requireAdminAction();
+  const slug = text(form, "slug");
+  try {
+    if (slug) deleteCategory(slug);
+  } catch {
+    redirect("/admin/categorias?erro=produtos");
+  }
+  refresh();
+  redirect("/admin/categorias?excluida=1");
+}
+
+/* ---------- Cupons ---------- */
+
+const promoFields = z.object({
+  code: z.string().min(2, "Informe o código do cupom."),
+  label: z.string().min(2, "Escreva a descrição do cupom."),
+  kind: z.enum(["percent", "fixed"]),
+  value: z.number().positive("O desconto deve ser maior que zero."),
+  minSubtotal: z.number().min(0).optional(),
+});
+
+export async function promoAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdminAction();
+  let saved = "";
+  try {
+    const parsed = promoFields.safeParse({
+      code: text(form, "code").toUpperCase().replace(/\s+/g, ""),
+      label: text(form, "label"),
+      kind: text(form, "kind"),
+      value: number(form, "value"),
+      minSubtotal: number(form, "minSubtotal") || undefined,
+    });
+    if (!parsed.success) return { error: parsed.error.issues[0].message };
+    const data = parsed.data;
+    const promo: Promo =
+      data.kind === "percent"
+        ? {
+            code: data.code,
+            label: data.label,
+            kind: "percent",
+            percent: Math.min(100, data.value),
+            ...(data.minSubtotal ? { minSubtotal: data.minSubtotal } : {}),
+          }
+        : {
+            code: data.code,
+            label: data.label,
+            kind: "fixed",
+            amount: Math.round(data.value * 100) / 100,
+            ...(data.minSubtotal ? { minSubtotal: data.minSubtotal } : {}),
+          };
+    const original = text(form, "originalCode").toUpperCase();
+    if (original && original !== promo.code) deletePromo(original);
+    upsertPromo(promo, checked(form, "active"));
+    saved = promo.code;
+  } catch (error) {
+    return fail(error);
+  }
+  refresh();
+  redirect(`/admin/cupons?salvo=${encodeURIComponent(saved)}`);
+}
+
+export async function deletePromoAction(form: FormData) {
+  await requireAdminAction();
+  const code = text(form, "code");
+  if (code) deletePromo(code);
+  refresh();
+  redirect("/admin/cupons?excluido=1");
+}
+
+/* ---------- Campanhas ---------- */
+
+const campaignFields = z.object({
+  id: z.string().optional(),
+  productId: z.string().min(1, "Escolha o produto da campanha."),
+  title: z.string().min(2, "Informe o título."),
+  line: z.string().min(2, "Informe a linha de apoio."),
+  sortOrder: z.number().int().min(0).optional(),
+});
+
+export async function campaignAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdminAction();
+  let saved = "";
+  try {
+    const id = text(form, "id");
+    const parsed = campaignFields.safeParse({
+      id: id || undefined,
+      productId: text(form, "productId"),
+      title: text(form, "title"),
+      line: text(form, "line"),
+      sortOrder: number(form, "sortOrder"),
+    });
+    if (!parsed.success) return { error: parsed.error.issues[0].message };
+    const data = parsed.data;
+    const currentPhoto = text(form, "currentPhoto");
+    const photoFile = fileOf(form, "photoFile");
+    if (!photoFile && !currentPhoto) return { error: "Envie a foto da campanha." };
+    const photo = photoFile ? await saveImage(photoFile, "campaigns", 1920) : currentPhoto;
+    const videos = form.getAll("videos").map(String).filter(Boolean);
+    const campaign: Campaign = {
+      id: id || `camp-${slugify(data.title)}-${Date.now().toString(36)}`,
+      productId: data.productId,
+      photo,
+      title: data.title,
+      line: data.line,
+      ...(videos.length ? { videos } : {}),
+    };
+    const order = data.sortOrder ?? listCampaigns().length;
+    upsertCampaign(campaign, order, checked(form, "active"));
+    saved = campaign.title;
+  } catch (error) {
+    return fail(error);
+  }
+  refresh();
+  redirect(`/admin/campanhas?salvo=${encodeURIComponent(saved)}`);
+}
+
+export async function deleteCampaignAction(form: FormData) {
+  await requireAdminAction();
+  const id = text(form, "id");
+  if (id) deleteCampaign(id);
+  refresh();
+  redirect("/admin/campanhas?excluida=1");
+}
+
+/* ---------- Vídeos ---------- */
+
+export async function reelAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdminAction();
+  try {
+    const productId = text(form, "productId");
+    if (!productId) return { error: "Escolha o produto do vídeo." };
+    const videoFile = fileOf(form, "videoFile");
+    const posterFile = fileOf(form, "posterFile");
+    const currentVideo = text(form, "currentVideo");
+    const currentPoster = text(form, "currentPoster");
+    if (!videoFile && !currentVideo) return { error: "Envie o vídeo." };
+    if (!posterFile && !currentPoster) return { error: "Envie a capa do vídeo." };
+    const src = videoFile ? await saveVideo(videoFile, "videos") : currentVideo;
+    const poster = posterFile ? await saveImage(posterFile, "videos", 1080) : currentPoster;
+    const id = text(form, "id") || `reel-${productId}-${Date.now().toString(36)}`;
+    const duration = Math.max(1, Math.round(number(form, "durationSec") ?? 6));
+    upsertReel({ id, productId, src, poster, durationSec: duration, active: checked(form, "active") });
+  } catch (error) {
+    return fail(error);
+  }
+  refresh();
+  redirect("/admin/videos?salvo=1");
+}
+
+export async function deleteReelAction(form: FormData) {
+  await requireAdminAction();
+  const id = text(form, "id");
+  if (id) deleteReel(id);
+  refresh();
+  redirect("/admin/videos?excluido=1");
+}
+
+/* ---------- Pedidos ---------- */
+
+export async function orderStatusAction(form: FormData) {
+  await requireAdminAction();
+  const id = text(form, "id");
+  const status = text(form, "status");
+  if (id && (status === "novo" || status === "concluido" || status === "cancelado")) {
+    updateOrderStatus(id, status);
+  }
+  revalidatePath("/admin");
+  revalidatePath("/admin/pedidos");
+  redirect(`/admin/pedidos?atualizado=1${status === "cancelado" ? "&status=cancelado" : ""}`);
+}
+
+/* ---------- Vitrine ---------- */
+
+export async function storefrontAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdminAction();
+  try {
+    const dealProductId = text(form, "dealProductId");
+    if (dealProductId && !findProductById(dealProductId)) {
+      return { error: "Escolha um produto válido para a oferta do dia." };
+    }
+    writeStorefront({ dealProductId: dealProductId || undefined });
+  } catch (error) {
+    return fail(error);
+  }
+  refresh();
+  redirect("/admin/vitrine?salvo=1");
+}
+
+/* ---------- Ajustes ---------- */
+
+const settingsFields = z.object({
+  name: z.string().min(2, "Informe o nome da loja."),
+  shortName: z.string().min(1, "Informe o nome curto."),
+  tagline: z.string().min(1, "Informe a frase da loja."),
+  city: z.string().min(2, "Informe a cidade."),
+  address: z.string().min(2, "Informe o endereço."),
+  addressShort: z.string().min(2, "Informe o endereço curto."),
+  landmark: z.string().min(1, "Informe a referência."),
+  mapsUrl: z.string().url("Informe um link válido do Google Maps."),
+  whatsappDigits: z.string().regex(/^\d{12,13}$/, "WhatsApp deve ter DDI + DDD + número, só dígitos."),
+  whatsappDisplay: z.string().min(8, "Informe o WhatsApp como aparece no site."),
+  secondaryPhone: z.string().min(8, "Informe o telefone alternativo."),
+  instagramHandle: z.string().min(2, "Informe o Instagram."),
+  instagramUrl: z.string().url("Informe um link válido do Instagram."),
+  wholesaleMinOrder: z.number().min(0, "O mínimo não pode ser negativo."),
+  deliveryNote: z.string().min(2, "Informe a observação de entrega."),
+  deliveryCities: z.string().min(2, "Informe as cidades atendidas."),
+  shippingNote: z.string().min(2, "Informe a observação de envio."),
+  pickupNote: z.string().min(2, "Informe a observação de retirada."),
+});
+
+export async function settingsAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdminAction();
+  try {
+    const parsed = settingsFields.safeParse({
+      name: text(form, "name"),
+      shortName: text(form, "shortName"),
+      tagline: text(form, "tagline"),
+      city: text(form, "city"),
+      address: text(form, "address"),
+      addressShort: text(form, "addressShort"),
+      landmark: text(form, "landmark"),
+      mapsUrl: text(form, "mapsUrl"),
+      whatsappDigits: text(form, "whatsappDigits").replace(/\D/g, ""),
+      whatsappDisplay: text(form, "whatsappDisplay"),
+      secondaryPhone: text(form, "secondaryPhone"),
+      instagramHandle: text(form, "instagramHandle"),
+      instagramUrl: text(form, "instagramUrl"),
+      wholesaleMinOrder: number(form, "wholesaleMinOrder"),
+      deliveryNote: text(form, "deliveryNote"),
+      deliveryCities: text(form, "deliveryCities"),
+      shippingNote: text(form, "shippingNote"),
+      pickupNote: text(form, "pickupNote"),
+    });
+    if (!parsed.success) return { error: parsed.error.issues[0].message };
+    const data = parsed.data;
+    const current = readSettings();
+    const hours: OpeningHours[] = Array.from({ length: 7 }, (_, day) => ({
+      open: Math.min(23, Math.max(0, Math.round(number(form, `open_${day}`) ?? current.hours[day].open))),
+      close: Math.min(24, Math.max(1, Math.round(number(form, `close_${day}`) ?? current.hours[day].close))),
+    }));
+    if (hours.some((hour) => hour.close <= hour.open)) {
+      return { error: "O horário de fechamento precisa ser depois do horário de abertura." };
+    }
+    writeSettings({
+      store: {
+        name: data.name,
+        shortName: data.shortName,
+        tagline: data.tagline,
+        city: data.city,
+        address: data.address,
+        addressShort: data.addressShort,
+        landmark: data.landmark,
+        mapsUrl: data.mapsUrl,
+        whatsappDigits: data.whatsappDigits,
+        whatsappDisplay: data.whatsappDisplay,
+        secondaryPhone: data.secondaryPhone,
+        instagramHandle: data.instagramHandle,
+        instagramUrl: data.instagramUrl,
+        wholesaleMinOrder: Math.round(data.wholesaleMinOrder * 100) / 100,
+        deliveryNote: data.deliveryNote,
+      },
+      hours,
+      delivery: {
+        cities: data.deliveryCities.split(",").map((city) => city.trim()).filter(Boolean),
+        pickupNote: data.pickupNote,
+        shippingNote: data.shippingNote,
+      },
+    });
+  } catch (error) {
+    return fail(error);
+  }
+  refresh();
+  redirect("/admin/ajustes?salvo=1");
+}

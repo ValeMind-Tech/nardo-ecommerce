@@ -1,18 +1,29 @@
 import Link from "next/link";
 import { Price } from "@/components/ui/Price";
+import type { Product } from "@/lib/catalog-types";
 import { responsiveImage } from "@/lib/assets";
-import { getAllProducts } from "@/lib/catalog";
 import { discountPct } from "@/lib/recommend";
 
-/** O produto em estoque com o maior desconto sobre o varejo. */
-export function dealOfTheDay() {
-  return getAllProducts()
-    .filter((p) => p.inStock)
-    .reduce((best, p) => (discountPct(p) > discountPct(best) ? p : best));
+/** O produto em estoque com o maior desconto sobre o varejo, ou o fixado pelo painel. */
+export function dealOfTheDay(products: readonly Product[], pinnedId?: string): Product | undefined {
+  if (pinnedId) {
+    const pinned = products.find((product) => product.id === pinnedId && product.inStock);
+    if (pinned) return pinned;
+  }
+  const available = products.filter((product) => product.inStock);
+  if (!available.length) return undefined;
+  return available.reduce((best, product) => (discountPct(product) > discountPct(best) ? product : best));
 }
 
-export function DealOfTheDay({ className = "" }: { className?: string }) {
-  const product = dealOfTheDay();
+export function DealOfTheDay({
+  product,
+  pinned = false,
+  className = "",
+}: {
+  product: Product;
+  pinned?: boolean;
+  className?: string;
+}) {
   const href = `/produto/${product.slug}`;
 
   return (
@@ -20,7 +31,7 @@ export function DealOfTheDay({ className = "" }: { className?: string }) {
       <h2 id="oferta-do-dia" className="text-[18px] font-semibold leading-tight lg:text-[20px]">
         Oferta do dia
       </h2>
-      <p className="text-[13px] text-mk-soft">Hoje, o maior desconto da loja</p>
+      <p className="text-[13px] text-mk-soft">{pinned ? "Escolhida pela loja hoje" : "Hoje, o maior desconto da loja"}</p>
 
       <Link href={href} className="group mt-3 grid flex-1 grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-4 sm:grid-cols-[12rem_minmax(0,1fr)] lg:mt-4 lg:grid-cols-1 lg:content-start">
         <img

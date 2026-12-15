@@ -5,8 +5,7 @@ import { Heart, Plus } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { useShopper } from "@/components/shopper/ShopperProvider";
 import { InlineVideo } from "@/components/video/InlineVideo";
-import type { Product } from "@/data/products";
-import type { ProductVideo } from "@/data/videos";
+import type { Product, ProductVideo } from "@/lib/catalog-types";
 import { formatBRL } from "@/lib/catalog";
 
 export function ShoppableVideo({ video, product, gate }: { video: ProductVideo; product: Product; gate: boolean }) {

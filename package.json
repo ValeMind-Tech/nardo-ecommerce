@@ -9,17 +9,21 @@
     "lint": "next lint",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
-    "test:static": "node --test scripts/check-static-html.test.mjs",
     "images": "node scripts/optimize-images.mjs && node scripts/make-thumbs.mjs"
   },
   "dependencies": {
+    "better-sqlite3": "^13.2.0",
     "lucide-react": "^0.511.0",
     "next": "^15.3.2",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "server-only": "^0.0.1",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.7",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.15.21",
     "@types/react": "^19.1.5",
     "@types/react-dom": "^19.1.5",

@@ -1,24 +1,6 @@
-export type ProductBadge = "Mais Vendido" | "Oferta" | "Novidade";
+import type { Product, ProductBadge } from "../lib/catalog-types.ts";
 
-export interface Product {
-  id: string;
-  slug: string;
-  sku: string;
-  name: string;
-  categorySlug: string;
-  price: number;
-  compareAtPrice?: number;
-  unitLabel: string;
-  minSuggestedQty?: number;
-  image: string;
-  badge?: ProductBadge;
-  featured?: boolean;
-  inStock: boolean;
-  shortDescription: string;
-  description: string;
-  specs: string[];
-  variants: string[];
-}
+export type { Product, ProductBadge };
 
 export const PRODUCTS: Product[] = [
   {

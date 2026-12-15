@@ -4,16 +4,9 @@ import { PRODUCTS, type Product } from "./products.ts";
  * "reel": vídeo real da loja (ex.: Reels do Instagram exportado).
  * "preview": gerado da foto do produto por scripts/make-preview-videos.mjs; a interface o marca como prévia.
  */
-export type VideoSource = "reel" | "preview";
+import type { VideoSource, ProductVideo } from "../lib/catalog-types.ts";
 
-export interface ProductVideo {
-  id: string;
-  productId: string;
-  src: string;
-  poster: string;
-  source: VideoSource;
-  durationSec: number;
-}
+export type { VideoSource, ProductVideo };
 
 /**
  * Vídeos reais da loja. Para publicar um: salve o .mp4 vertical (9:16) e uma capa .webp em

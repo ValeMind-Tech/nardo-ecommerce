@@ -1,4 +1,4 @@
-import type { Product } from "../data/products";
+import type { Product } from "./catalog-types";
 
 export type SortOption = "relevancia" | "menor-preco" | "maior-preco" | "ofertas" | "novidades";
 

@@ -6,14 +6,12 @@ import { Heart, MessageCircle, Minus, PackageCheck, Plus, Store, Truck, Wallet }
 import { useCart } from "@/components/cart/CartProvider";
 import { useShopper } from "@/components/shopper/ShopperProvider";
 import { ProductGallery } from "@/components/catalog/ProductGallery";
+import { useCatalog } from "@/components/catalog/CatalogProvider";
 import { Price } from "@/components/ui/Price";
 import { TesseraMeter } from "@/components/ui/TesseraMeter";
-import type { Product } from "@/data/products";
-import { STORE } from "@/data/store";
-import { formatBRL, getCategoryBySlug } from "@/lib/catalog";
-import { OPENING_HOURS, saoPauloClock } from "@/lib/hours";
-import { getProductMedia } from "@/lib/videos";
-import { buildProductQuestionUrl } from "@/lib/whatsapp";
+import type { Product, OpeningHours } from "@/lib/catalog-types";
+import { formatBRL } from "@/lib/catalog";
+import { saoPauloClock } from "@/lib/hours";
 
 const COLOR_WORDS = new Set(["azul", "preto", "cristal", "champanhe", "grafite", "rosa", "branco", "vermelho", "verde", "pérola", "dourado", "prata", "nude", "lilás"]);
 const MAX_QTY = 999;
@@ -24,12 +22,12 @@ function variantLabel(variants: string[]): string {
 }
 
 /** Retirada de hoje ou de amanhã pelo relógio de Aparecida; null até montar, para o HTML estático não mentir. */
-function usePickupDay(): "hoje" | "amanhã" | null {
+function usePickupDay(hours: OpeningHours[]): "hoje" | "amanhã" | null {
   const [day, setDay] = useState<"hoje" | "amanhã" | null>(null);
   useEffect(() => {
     const { day: weekday, hour } = saoPauloClock(new Date());
-    setDay(hour < OPENING_HOURS[weekday].close ? "hoje" : "amanhã");
-  }, []);
+    setDay(hour < (hours[weekday]?.close ?? 17) ? "hoje" : "amanhã");
+  }, [hours]);
   return day;
 }
 
@@ -39,17 +37,18 @@ export function ProductDetailClient({ product }: { product: Product }) {
   const router = useRouter();
   const { addItem, closeCart, subtotal, hydrated } = useCart();
   const { saved, toggleSaved } = useShopper();
-  const pickupDay = usePickupDay();
+  const { store, hours, delivery, categoryBySlug, productMedia, productQuestionUrl } = useCatalog();
+  const pickupDay = usePickupDay(hours);
   const [variant, setVariant] = useState(product.variants[0] ?? "Padrão");
   const [quantity, setQuantity] = useState(1);
   const [draft, setDraft] = useState<string | null>(null);
 
-  const category = getCategoryBySlug(product.categorySlug);
+  const category = categoryBySlug(product.categorySlug);
   const isSaved = saved.includes(product.id);
   const lineTotal = product.price * quantity;
   const projected = (hydrated ? subtotal : 0) + lineTotal;
-  const missing = Math.max(0, STORE.wholesaleMinOrder - projected);
-  const questionUrl = buildProductQuestionUrl(product.name, product.sku);
+  const missing = Math.max(0, store.wholesaleMinOrder - projected);
+  const questionUrl = productQuestionUrl(product.name, product.sku);
   const packs = [5, 10, 20];
   const hasChoice = product.variants.length > 1;
 
@@ -68,7 +67,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
         aria-label={product.name}
         className="premium-detail lg:grid lg:grid-cols-[1.2fr_1fr] lg:gap-10"
       >
-        <ProductGallery media={getProductMedia(product)} productName={product.name} />
+        <ProductGallery media={productMedia(product)} productName={product.name} />
 
         <div className="flex flex-col gap-5 px-4 pb-6 pt-4 sm:px-0 sm:pb-0 lg:self-start lg:p-5">
           <div>
@@ -196,14 +195,14 @@ export function ProductDetailClient({ product }: { product: Product }) {
                 <p className="font-semibold text-mk-deal">
                   {pickupDay ? `Retire ${pickupDay} na loja em Aparecida` : "Retire na loja em Aparecida"}
                 </p>
-                <p className="text-[13px] text-mk-soft">Aberta todos os dias, Rua Felipe Pedroso, 130</p>
+                <p className="text-[13px] text-mk-soft">{store.addressShort}</p>
               </div>
             </li>
             <li className="flex gap-3">
               <Truck className="mt-px h-5 w-5 shrink-0 text-mk-deal" aria-hidden="true" />
               <div>
-                <p className="font-semibold text-mk-deal">Delivery em Aparecida e Guaratinguetá</p>
-                <p className="text-[13px] text-mk-soft">Outras cidades: envio sob consulta no WhatsApp</p>
+                <p className="font-semibold text-mk-deal">Delivery em {delivery.cities.join(" e ")}</p>
+                <p className="text-[13px] text-mk-soft">{delivery.shippingNote}</p>
               </div>
             </li>
             <li className="flex gap-3">
@@ -244,7 +243,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
           <div className="rounded-[4px] bg-mk-ground/50 p-3">
             <p className="tabular-nums mb-2 text-[13px] leading-[18px] text-mk-soft">
               Com {quantity} un. seu pedido vai a <strong className="font-semibold text-mk-ink">{formatBRL(projected)}</strong>
-              {missing > 0 ? `. Faltam ${formatBRL(missing)} para o mínimo de ${formatBRL(STORE.wholesaleMinOrder)}.` : ", acima do mínimo de atacado."}
+              {missing > 0 ? `. Faltam ${formatBRL(missing)} para o mínimo de ${formatBRL(store.wholesaleMinOrder)}.` : ", acima do mínimo de atacado."}
             </p>
             <TesseraMeter subtotal={projected} size="sm" showLabel={false} />
           </div>
@@ -298,6 +297,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
 }
 
 function ProductDetails({ product, categoryName }: { product: Product; categoryName?: string }) {
+  const { store, delivery } = useCatalog();
   const rows: Array<[string, string]> = [
     ["Categoria", categoryName ?? "Outros"],
     ["Código (SKU)", product.sku],
@@ -305,8 +305,8 @@ function ProductDetails({ product, categoryName }: { product: Product; categoryN
     ["Compra sugerida", `A partir de ${product.minSuggestedQty ?? 1} un.`],
     ["Opções", product.variants.join(", ")],
     ["Estoque", product.inStock ? "Disponível na loja" : "Sob consulta"],
-    ["Retirada", "Na loja em Aparecida/SP, todos os dias"],
-    ["Entrega", "Delivery em Aparecida e Guaratinguetá"],
+    ["Retirada", `Na loja em ${store.city}, todos os dias`],
+    ["Entrega", `Delivery em ${delivery.cities.join(" e ")}`],
   ];
   const half = Math.ceil(rows.length / 2);
 

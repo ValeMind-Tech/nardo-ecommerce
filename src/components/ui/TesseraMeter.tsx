@@ -1,7 +1,9 @@
+"use client";
+
 import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
-import { STORE } from "@/data/store";
+import { useCatalog } from "@/components/catalog/CatalogProvider";
 import { formatBRL } from "@/lib/catalog";
 
 const SEGMENTS = 10;
@@ -21,7 +23,8 @@ export function TesseraMeter({
   tone?: "light" | "dark";
   showLabel?: boolean;
 }) {
-  const min = STORE.wholesaleMinOrder;
+  const { store } = useCatalog();
+  const min = store.wholesaleMinOrder;
   const met = subtotal >= min;
   const filled = met ? SEGMENTS : Math.floor((subtotal / min) * SEGMENTS);
   const missing = Math.max(0, min - subtotal);

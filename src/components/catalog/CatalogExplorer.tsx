@@ -6,19 +6,19 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowUpDown, ChevronDown, ChevronRight, MessageCircle, RotateCcw, SlidersHorizontal, X } from "lucide-react";
 import { ProductCard } from "@/components/catalog/ProductCard";
 import { CatalogFilters, catalogHref, catalogResults, priceLabel, readCatalogState, type CatalogPatch } from "@/components/catalog/CatalogFilters";
-import { getCategoryBySlug } from "@/lib/catalog";
+import { useCatalog } from "@/components/catalog/CatalogProvider";
 import { SORT_OPTIONS, type SortOption } from "@/lib/recommend";
-import { buildGeneralWhatsAppUrl } from "@/lib/whatsapp";
 
 const BADGE_LABEL: Record<string, string> = { "Mais Vendido": "Mais vendido", Oferta: "Oferta", Novidade: "Novidade" };
 
 export function CatalogExplorer() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { products, categories, categoryBySlug, generalWhatsAppUrl } = useCatalog();
   const params = useMemo(() => new URLSearchParams(searchParams.toString()), [searchParams]);
   const state = useMemo(() => readCatalogState(params), [params]);
-  const results = useMemo(() => catalogResults(state), [state]);
-  const category = getCategoryBySlug(state.category);
+  const results = useMemo(() => catalogResults(state, products, categories), [state, products, categories]);
+  const category = categoryBySlug(state.category);
 
   const go = (patch: CatalogPatch) => router.replace(catalogHref(params, patch), { scroll: false });
 
@@ -209,7 +209,7 @@ export function CatalogExplorer() {
                   Ver todos os produtos
                 </button>
                 <a
-                  href={buildGeneralWhatsAppUrl()}
+                  href={generalWhatsAppUrl()}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex h-11 items-center gap-2 rounded-[4px] bg-whatsapp px-4 text-[14px] font-semibold text-white transition-colors hover:bg-whatsapp-dark"

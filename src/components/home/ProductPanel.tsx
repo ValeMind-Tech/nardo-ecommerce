@@ -1,6 +1,6 @@
 import { ProductCard } from "@/components/catalog/ProductCard";
 import { PanelCarousel } from "@/components/home/PanelCarousel";
-import type { Product } from "@/data/products";
+import type { Product } from "@/lib/catalog-types";
 
 /** Quantos cards cabem por linha: 5 no painel largo, 4 no painel de 2/3 ou quando a lista é curta. */
 const WIDTH = {

@@ -1,20 +1,6 @@
-export type CategoryIconKey =
-  | "smartphone"
-  | "sparkles"
-  | "speaker"
-  | "droplets"
-  | "baby"
-  | "palette"
-  | "wrench"
-  | "cup";
+import type { Category, CategoryIconKey } from "../lib/catalog-types.ts";
 
-export interface Category {
-  slug: string;
-  name: string;
-  shortName: string;
-  description: string;
-  icon: CategoryIconKey;
-}
+export type { Category, CategoryIconKey };
 
 export const CATEGORIES: Category[] = [
   {

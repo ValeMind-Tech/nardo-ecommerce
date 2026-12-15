@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { ArrowRight, ChevronDown, Menu, ShoppingCart, X } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { CategoryIcon } from "@/components/home/CategoryIcon";
+import { useCatalog } from "@/components/catalog/CatalogProvider";
 import { SHELL } from "@/components/layout/shell";
 import { useShopper } from "@/components/shopper/ShopperProvider";
 import { BrandMark } from "@/components/ui/BrandMark";
@@ -13,10 +14,8 @@ import { SearchForm } from "@/components/ui/SearchForm";
 import { StoreStatus } from "@/components/ui/StoreStatus";
 import { TesseraMeter } from "@/components/ui/TesseraMeter";
 import { ExploreIcon } from "@/components/video/ExploreIcon";
-import { CATEGORIES } from "@/data/categories";
 import { DeliveryButton } from "./Delivery";
 import { thumbOf, withBasePath } from "@/lib/assets";
-import { categoryPhotos } from "@/lib/categoryPhotos";
 import { formatBRL } from "@/lib/catalog";
 
 const NAV = [
@@ -83,6 +82,7 @@ function CartButton({ className = "" }: { className?: string }) {
 export function Header() {
   const pathname = usePathname();
   const { saved } = useShopper();
+  const { categories, categoryPhotos } = useCatalog();
   const [menuOpen, setMenuOpen] = useState(false);
   const [deptOpen, setDeptOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -207,7 +207,7 @@ export function Header() {
             className="max-h-[calc(100dvh-9.5rem)] overflow-y-auto border-t border-white/10 bg-white text-mk-ink shadow-[0_6px_16px_rgb(0_0_0/0.18)]"
           >
             <ul className={`${SHELL} grid grid-cols-2 gap-x-3 py-2`}>
-              {CATEGORIES.map((c) => (
+              {categories.map((c) => (
                 <li key={c.slug}>
                   <Link
                     href={`/catalogo?categoria=${c.slug}`}

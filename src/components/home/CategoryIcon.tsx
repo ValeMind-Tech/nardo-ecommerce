@@ -8,7 +8,7 @@ import {
   Speaker,
   Wrench,
 } from "lucide-react";
-import type { CategoryIconKey } from "@/data/categories";
+import type { CategoryIconKey } from "@/lib/catalog-types";
 
 export function CategoryIcon({
   icon,

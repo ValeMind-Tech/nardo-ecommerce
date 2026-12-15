@@ -4,19 +4,21 @@ import Link from "next/link";
 import { useRef } from "react";
 import { ArrowLeft, ArrowRight, Plus } from "lucide-react";
 import { useShopper } from "@/components/shopper/ShopperProvider";
-import { filterProducts, formatBRL, getProductById } from "@/lib/catalog";
+import { useCatalog } from "@/components/catalog/CatalogProvider";
+import { formatBRL } from "@/lib/catalog";
 import { thumbOf, withBasePath } from "@/lib/assets";
 import { useCart } from "./CartProvider";
 
 export function CartShelf() {
   const { hydrated, sessionViewed } = useShopper();
   const { addItem, closeCart } = useCart();
+  const { filter, productById } = useCatalog();
   const track = useRef<HTMLUListElement>(null);
   const viewed = sessionViewed.flatMap(id => {
-    const product = getProductById(id);
+    const product = productById(id);
     return product ? [product] : [];
   });
-  const products = viewed.length ? viewed : filterProducts({ badge: "Mais Vendido" });
+  const products = viewed.length ? viewed : filter({ badge: "Mais Vendido" });
   if (!hydrated || !products.length) return null;
 
   function scroll(direction: number) {

@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { storeStatus, type StoreStatus as Status } from "@/lib/hours";
-
-const HOURS = "Seg a sáb 8h às 17h · dom 8h às 14h";
+import { useCatalog } from "@/components/catalog/CatalogProvider";
 
 /**
  * Estado real da loja física, calculado no horário de Aparecida e atualizado a cada minuto.
@@ -19,18 +18,20 @@ export function StoreStatus({
   compact?: boolean;
 }) {
   const [status, setStatus] = useState<Status | null>(null);
+  const { store, hours } = useCatalog();
+  const hoursFallback = store.hoursShort;
 
   useEffect(() => {
-    const tick = () => setStatus(storeStatus(new Date()));
+    const tick = () => setStatus(storeStatus(new Date(), hours));
     tick();
     const id = window.setInterval(tick, 60_000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [hours]);
 
   const dark = tone === "dark";
 
   if (variant === "chip") {
-    const [headline, detail] = (status ? status.label : HOURS).split(" · ");
+    const [headline, detail] = (status ? status.label : hoursFallback).split(" · ");
     const dot = !status ? "bg-cobalt-200/40" : status.open ? "bg-[#4ade80] ring-4 ring-[#4ade80]/20" : "bg-gold-300 ring-4 ring-gold-300/20";
     return (
       <span
@@ -55,7 +56,7 @@ export function StoreStatus({
   return (
     <span className={`inline-flex items-center gap-2 ${text}`} aria-live="polite">
       <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
-      <span>{status ? status.label : HOURS}</span>
+      <span>{status ? status.label : hoursFallback}</span>
     </span>
   );
 }

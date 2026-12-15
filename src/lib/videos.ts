@@ -1,26 +1,28 @@
-import { PRODUCTS, type Product } from "../data/products.ts";
-import { VIDEOS, type ProductVideo } from "../data/videos.ts";
+import type { Product, ProductVideo } from "./catalog-types";
 
 export type MediaItem = { kind: "video"; video: ProductVideo } | { kind: "image"; src: string; alt: string };
 
-export function getVideosForProduct(productId: string): ProductVideo[] {
-  return VIDEOS.filter((v) => v.productId === productId);
+export function getVideosForProduct(videos: readonly ProductVideo[], productId: string): ProductVideo[] {
+  return videos.filter((video) => video.productId === productId);
 }
 
-export function getVideoById(id: string): ProductVideo | undefined {
-  return VIDEOS.find((v) => v.id === id);
+export function getVideoById(videos: readonly ProductVideo[], id: string): ProductVideo | undefined {
+  return videos.find((video) => video.id === id);
 }
 
-export function getFeedVideos(): ProductVideo[] {
-  const bestSellers = new Set(PRODUCTS.filter((p) => p.badge === "Mais Vendido").map((p) => p.id));
-  const ordered = [...VIDEOS.filter((v) => bestSellers.has(v.productId)), ...VIDEOS.filter((v) => !bestSellers.has(v.productId))];
+export function getFeedVideos(videos: readonly ProductVideo[], products: readonly Product[]): ProductVideo[] {
+  const bestSellers = new Set(products.filter((product) => product.badge === "Mais Vendido").map((product) => product.id));
+  const ordered = [
+    ...videos.filter((video) => bestSellers.has(video.productId)),
+    ...videos.filter((video) => !bestSellers.has(video.productId)),
+  ];
   const seen = new Set<string>();
-  return ordered.filter((v) => !seen.has(v.src) && seen.add(v.src));
+  return ordered.filter((video) => !seen.has(video.src) && seen.add(video.src));
 }
 
-export function getProductMedia(product: Product): MediaItem[] {
+export function getProductMedia(product: Product, videos: readonly ProductVideo[]): MediaItem[] {
   return [
-    ...getVideosForProduct(product.id).map((video): MediaItem => ({ kind: "video", video })),
+    ...getVideosForProduct(videos, product.id).map((video): MediaItem => ({ kind: "video", video })),
     { kind: "image", src: product.image, alt: product.name },
   ];
 }

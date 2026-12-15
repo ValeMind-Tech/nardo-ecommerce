@@ -4,9 +4,9 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
-import { CATEGORIES } from "@/data/categories";
-import type { Product, ProductBadge } from "@/data/products";
+import type { Category, Product, ProductBadge } from "@/lib/catalog-types";
 import { BADGE_PARAM, filterProducts, formatBRL } from "@/lib/catalog";
+import { useCatalog } from "@/components/catalog/CatalogProvider";
 import { parseSort, type SortOption } from "@/lib/recommend";
 
 export type CatalogParam = "categoria" | "q" | "ordenar" | "badge" | "ate" | "de";
@@ -55,8 +55,8 @@ export function catalogHref(current: URLSearchParams, patch: CatalogPatch): stri
 const withMin = (list: Product[], min?: number) => (min ? list.filter((p) => p.price >= min) : list);
 
 /** Resultado final: a lib filtra tudo menos o preço mínimo, que é aplicado aqui. */
-export function catalogResults(s: CatalogState): Product[] {
-  return withMin(filterProducts({ categoria: s.category || undefined, q: s.q || undefined, ordenar: s.sort, badge: s.badge, ate: s.max }), s.min);
+export function catalogResults(s: CatalogState, products: readonly Product[], categories: readonly Category[]): Product[] {
+  return withMin(filterProducts(products, categories, { categoria: s.category || undefined, q: s.q || undefined, ordenar: s.sort, badge: s.badge, ate: s.max }), s.min);
 }
 
 const money = (v: number) => (Number.isInteger(v) ? `R$ ${v}` : formatBRL(v));
@@ -77,11 +77,11 @@ const BADGE_OPTIONS: ReadonlyArray<{ key: string; label: string; badge: ProductB
 ];
 
 /** Contagens de cada grupo com os outros filtros aplicados, como no Mercado Livre. */
-function facetCounts(s: CatalogState) {
+function facetCounts(s: CatalogState, products: readonly Product[], categories: readonly Category[]) {
   const base = { q: s.q || undefined };
-  const byCategory = withMin(filterProducts({ ...base, badge: s.badge, ate: s.max }), s.min);
-  const byBadge = withMin(filterProducts({ ...base, categoria: s.category || undefined, ate: s.max }), s.min);
-  const byPrice = filterProducts({ ...base, categoria: s.category || undefined, badge: s.badge });
+  const byCategory = withMin(filterProducts(products, categories, { ...base, badge: s.badge, ate: s.max }), s.min);
+  const byBadge = withMin(filterProducts(products, categories, { ...base, categoria: s.category || undefined, ate: s.max }), s.min);
+  const byPrice = filterProducts(products, categories, { ...base, categoria: s.category || undefined, badge: s.badge });
 
   const count = <T,>(list: Product[], pick: (p: Product) => T, value: T) => list.filter((p) => pick(p) === value).length;
   return {
@@ -101,12 +101,13 @@ export function CatalogFilters({
   /** Alvos de 44px na folha do celular; na lateral do desktop a lista fica densa como no ML. */
   touch?: boolean;
 }) {
-  const counts = facetCounts(state);
+  const { products, categories } = useCatalog();
+  const counts = facetCounts(state, products, categories);
   const row = touch ? "min-h-11" : "min-h-8";
   const shown = <T,>(items: T[], active: (t: T) => boolean, n: (t: T) => number) =>
     items.map((t) => ({ t, active: active(t), n: n(t) })).filter((o) => o.n > 0 || o.active);
 
-  const departments = shown([...CATEGORIES], (c) => state.category === c.slug, (c) => counts.category(c.slug));
+  const departments = shown([...categories], (c) => state.category === c.slug, (c) => counts.category(c.slug));
   const prices = shown([...PRICE_BUCKETS], (b) => state.min === b.min && state.max === b.max, (b) => counts.price(b.min, b.max));
   const badges = shown([...BADGE_OPTIONS], (o) => state.badgeKey === o.key, (o) => counts.badge(o.badge));
 

@@ -1,4 +1,4 @@
-import { STORE } from "../data/store.ts";
+import type { DeliverySettings, StoreInfo } from "./catalog-types";
 import { formatBRL } from "./catalog.ts";
 
 export interface CartItem {
@@ -25,28 +25,30 @@ export interface OrderCustomerDetails {
   notes: string;
 }
 
-const FULFILLMENT_LABELS: Record<FulfillmentMethod, string> = {
-  retirada: "Retirada na loja (Rua Felipe Pedroso, 130 - Aparecida/SP)",
-  delivery: "Delivery regional (Aparecida / Guaratinguetá)",
-  envio: "Envio para outra cidade (consultar frete)",
-};
-
 export interface AppliedPromo {
   code: string;
   discount: number;
 }
 
+function fulfillmentLabel(method: FulfillmentMethod, store: StoreInfo, delivery?: DeliverySettings): string {
+  if (method === "retirada") return `Retirada na loja (${store.addressShort})`;
+  if (method === "delivery") return `Delivery regional (${(delivery?.cities ?? []).join(" / ") || store.city})`;
+  return `Envio para outra cidade (${delivery?.shippingNote ?? "consultar frete"})`;
+}
+
 export function buildOrderSummaryText(
+  store: StoreInfo,
   items: CartItem[],
   customer: OrderCustomerDetails,
   promo?: AppliedPromo,
+  delivery?: DeliverySettings,
 ): string {
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
-  const meetsMinimum = subtotal >= STORE.wholesaleMinOrder;
+  const meetsMinimum = subtotal >= store.wholesaleMinOrder;
 
   const lines: string[] = [
-    `*Novo pedido: ${STORE.name}*`,
+    `*Novo pedido: ${store.name}*`,
     "",
     "*Itens do pedido:*",
     ...items.map(
@@ -63,15 +65,15 @@ export function buildOrderSummaryText(
         ]
       : []),
     meetsMinimum
-      ? `Condição atacado atingida (mínimo ${formatBRL(STORE.wholesaleMinOrder)})`
-      : `Pedido abaixo do mínimo de atacado (${formatBRL(STORE.wholesaleMinOrder)}), confirmar condição no atendimento`,
+      ? `Condição atacado atingida (mínimo ${formatBRL(store.wholesaleMinOrder)})`
+      : `Pedido abaixo do mínimo de atacado (${formatBRL(store.wholesaleMinOrder)}), confirmar condição no atendimento`,
     "",
     "*Dados do cliente:*",
     `• Nome: ${customer.name.trim()}`,
     `• WhatsApp: ${customer.phone.trim()}`,
     customer.city.trim() ? `• Cidade/Bairro: ${customer.city.trim()}` : "",
     customer.fulfillment !== "retirada" && customer.address?.trim() ? `• Endereço: ${customer.address.trim()}` : "",
-    `• Recebimento: ${FULFILLMENT_LABELS[customer.fulfillment]}`,
+    `• Recebimento: ${fulfillmentLabel(customer.fulfillment, store, delivery)}`,
     `• Pagamento preferido: ${customer.payment}`,
     customer.notes.trim() ? `• Observações: ${customer.notes.trim()}` : "",
   ].filter(Boolean);
@@ -79,17 +81,16 @@ export function buildOrderSummaryText(
   return lines.join("\n");
 }
 
-export function buildWhatsAppUrl(message: string): string {
-  return `https://wa.me/${STORE.whatsappDigits}?text=${encodeURIComponent(message)}`;
+export function buildWhatsAppUrl(message: string, store: StoreInfo): string {
+  return `https://wa.me/${store.whatsappDigits}?text=${encodeURIComponent(message)}`;
 }
 
-export function buildProductQuestionUrl(productName: string, sku: string): string {
-  const text = `Olá, Atacado Nardo e Vera! Tenho interesse no produto *${productName}* (SKU ${sku}) que vi no site. Pode me confirmar disponibilidade e condição no atacado?`;
-  return buildWhatsAppUrl(text);
+export function buildProductQuestionUrl(store: StoreInfo, productName: string, sku: string): string {
+  const text = `Olá, ${store.name}! Tenho interesse no produto *${productName}* (SKU ${sku}) que vi no site. Pode me confirmar disponibilidade e condição no atacado?`;
+  return buildWhatsAppUrl(text, store);
 }
 
-export function buildGeneralWhatsAppUrl(): string {
-  const text =
-    "Olá, Atacado Nardo e Vera! Vim pelo site e gostaria de tirar uma dúvida sobre compras no atacado.";
-  return buildWhatsAppUrl(text);
+export function buildGeneralWhatsAppUrl(store: StoreInfo): string {
+  const text = `Olá, ${store.name}! Vim pelo site e gostaria de tirar uma dúvida sobre compras no atacado.`;
+  return buildWhatsAppUrl(text, store);
 }

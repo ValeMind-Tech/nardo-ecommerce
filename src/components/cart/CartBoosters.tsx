@@ -3,26 +3,27 @@
 import { useMemo } from "react";
 import { Plus, RotateCcw } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
+import { useCatalog } from "@/components/catalog/CatalogProvider";
 import { useShopper } from "@/components/shopper/ShopperProvider";
 import { CATEGORY_AFFINITY } from "@/data/affinity";
-import { STORE } from "@/data/store";
 import { thumbOf, withBasePath } from "@/lib/assets";
-import { formatBRL, getAllProducts, getProductById } from "@/lib/catalog";
+import { formatBRL } from "@/lib/catalog";
 import { affinityFor, minOrderClosers } from "@/lib/recommend";
 
 /** Um toque para bater o pedido mínimo: o item e a quantidade que passam menos do valor que falta. */
 export function MinOrderCloser({ className = "" }: { className?: string }) {
   const { items, subtotal, addItem } = useCart();
+  const { products, store, productById } = useCatalog();
 
   const closers = useMemo(() => {
-    const inCart = items.map((i) => getProductById(i.productId)).filter(Boolean);
-    return minOrderClosers(getAllProducts(), {
+    const inCart = items.map((i) => productById(i.productId)).filter(Boolean);
+    return minOrderClosers(products, {
       subtotal,
-      minOrder: STORE.wholesaleMinOrder,
+      minOrder: store.wholesaleMinOrder,
       cartProductIds: new Set(items.map((i) => i.productId)),
       affinity: affinityFor(inCart.map((p) => p!.categorySlug), CATEGORY_AFFINITY),
     });
-  }, [items, subtotal]);
+  }, [items, subtotal, products, store.wholesaleMinOrder, productById]);
 
   if (closers.length === 0) return null;
 
@@ -69,14 +70,15 @@ export function MinOrderCloser({ className = "" }: { className?: string }) {
 export function ReorderLast() {
   const { orders, hydrated } = useShopper();
   const { addItem } = useCart();
+  const { productById } = useCatalog();
 
   const lines = useMemo(
     () =>
       (orders[0]?.lines ?? []).flatMap((l) => {
-        const product = getProductById(l.productId);
+        const product = productById(l.productId);
         return product?.inStock ? [{ product, variant: l.variant, quantity: l.quantity }] : [];
       }),
-    [orders],
+    [orders, productById],
   );
 
   if (!hydrated || lines.length === 0) return null;

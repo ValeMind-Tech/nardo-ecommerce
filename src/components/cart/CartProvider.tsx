@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { Product } from "@/data/products";
+import type { Product } from "@/lib/catalog-types";
 import type { CartItem } from "@/lib/whatsapp";
 
 const STORAGE_KEY = "nv_atacado_cart_v1";

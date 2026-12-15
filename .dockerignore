@@ -1,0 +1,13 @@
+node_modules
+.next
+out
+data
+public/uploads
+.git
+.github
+deploy
+*.md
+*.tgz
+.impeccable
+.env
+.env.local

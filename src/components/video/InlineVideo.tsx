@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Play } from "lucide-react";
-import type { ProductVideo } from "@/data/videos";
+import type { ProductVideo } from "@/lib/catalog-types";
 import { responsiveImage, withBasePath } from "@/lib/assets";
 
 export function useMediaQuery(query: string): boolean {

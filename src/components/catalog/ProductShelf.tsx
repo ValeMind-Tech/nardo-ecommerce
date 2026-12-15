@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ProductCard } from "@/components/catalog/ProductCard";
-import type { Product } from "@/data/products";
+import type { Product } from "@/lib/catalog-types";
 
 interface ShelfProps {
   title: string;

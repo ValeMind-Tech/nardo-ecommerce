@@ -4,19 +4,14 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Pause, Play } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
+import { useCatalog } from "@/components/catalog/CatalogProvider";
 import { SHELL } from "@/components/layout/shell";
-import { formatBRL, getProductById } from "@/lib/catalog";
+import type { Campaign } from "@/lib/catalog-types";
+import { formatBRL } from "@/lib/catalog";
 import { withBasePath } from "@/lib/assets";
 import { VideoShelf } from "./VideoShelf";
 
-const campaigns = [
-  { id: "nv-004", photo: "perfume", title: "Perfume árabe", line: "Eau de parfum Luxo · 100 ml" },
-  { id: "nv-016", photo: "copos", title: "Dupla térmica.", line: "Dois copos de 1,2 L com alça e canudo", videos: ["nv-004", "nv-010", "nv-006", "nv-005", "nv-002", "nv-007"] },
-  { id: "nv-010", photo: "audio", title: "Som sem fio.", line: "Headphone + fone TWS recarregável" },
-  { id: "nv-006", photo: "make", title: "Tons de rosa.", line: "Gloss, blush, paleta e pincéis", videos: ["nv-010", "nv-008", "nv-004", "nv-003", "nv-009", "nv-001"] },
-];
-
-export function VideoHero() {
+export function VideoHero({ campaigns }: { campaigns: Campaign[] }) {
   const [index, setIndex] = useState(0);
   const [auto, setAuto] = useState(true);
   const [visible, setVisible] = useState(false);
@@ -24,8 +19,10 @@ export function VideoHero() {
   const root = useRef<HTMLElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const { isOpen } = useCart();
-  const campaign = campaigns[index];
-  const product = getProductById(campaign.id);
+  const { productById } = useCatalog();
+  if (campaigns.length === 0) return null;
+  const campaign = campaigns[index % campaigns.length];
+  const product = productById(campaign.productId);
 
   function move(step: number) {
     setIndex(i => (i + step + campaigns.length) % campaigns.length);
@@ -66,7 +63,7 @@ export function VideoHero() {
               const dy = e.changedTouches[0].clientY - start.y;
               if (Math.abs(dx) > Math.max(45, Math.abs(dy) * 1.3)) move(dx < 0 ? 1 : -1);
             }}>
-            <img src={withBasePath(`/campaigns/${campaign.photo}.webp`)} alt={product.name} fetchPriority="high" draggable={false} />
+            <img src={withBasePath(campaign.photo)} alt={product.name} fetchPriority="high" draggable={false} />
             <div className="campaign-copy">
               <h1 className="font-display">{campaign.title}</h1>
               <p>{campaign.line}</p>

@@ -7,6 +7,10 @@
 /.next/
 /out/
 
+# banco e arquivos enviados pelo painel
+/data/
+/public/uploads/
+
 # production
 /build
 
@@ -21,6 +25,7 @@ yarn-error.log*
 
 # env files
 .env*
+!.env.example
 
 # typescript
 *.tsbuildinfo

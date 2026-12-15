@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { Maximize2, Play, Volume2, VolumeX } from "lucide-react";
 import { InlineVideo, PreviewChip } from "@/components/video/InlineVideo";
-import type { ProductVideo } from "@/data/videos";
+import type { ProductVideo } from "@/lib/catalog-types";
 import { thumbOf, withBasePath } from "@/lib/assets";
 import { formatDuration, type MediaItem } from "@/lib/videos";
 

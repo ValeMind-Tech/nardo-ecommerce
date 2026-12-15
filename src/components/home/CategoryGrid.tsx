@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { categoryPhotos } from "@/lib/categoryPhotos";
+import type { Category } from "@/lib/catalog-types";
 import { thumbOf, withBasePath } from "@/lib/assets";
 
-export function CategoryGrid() {
+export function CategoryGrid({ categories, categoryImages }: { categories: Category[]; categoryImages: Record<string, string | null> }) {
   return (
     <section aria-labelledby="categorias-titulo" className="mk-panel px-3 py-4 sm:px-5 sm:py-5">
       <div className="flex items-baseline gap-4">
@@ -14,7 +14,9 @@ export function CategoryGrid() {
         </Link>
       </div>
       <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3 lg:mt-4 lg:gap-5">
-        {categoryPhotos().map(({ category, image }) => (
+        {categories.map((category) => {
+          const image = categoryImages[category.slug];
+          return (
           <li key={category.slug}>
             <Link
               href={`/catalogo?categoria=${category.slug}`}
@@ -37,7 +39,8 @@ export function CategoryGrid() {
               </span>
             </Link>
           </li>
-        ))}
+          );
+        })}
       </ul>
     </section>
   );

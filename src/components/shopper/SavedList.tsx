@@ -3,15 +3,17 @@
 import Link from "next/link";
 import { Heart, ShoppingBag } from "lucide-react";
 import { ProductCard } from "@/components/catalog/ProductCard";
+import { useCatalog } from "@/components/catalog/CatalogProvider";
 import { useCart } from "@/components/cart/CartProvider";
 import { useShopper } from "@/components/shopper/ShopperProvider";
-import type { Product } from "@/data/products";
-import { formatBRL, getProductById } from "@/lib/catalog";
+import type { Product } from "@/lib/catalog-types";
+import { formatBRL } from "@/lib/catalog";
 
 export function SavedList() {
   const { saved, hydrated } = useShopper();
   const { addItem, openCart } = useCart();
-  const products = saved.map(getProductById).filter((p): p is Product => Boolean(p?.inStock));
+  const { productById } = useCatalog();
+  const products = saved.map(productById).filter((p): p is Product => Boolean(p?.inStock));
   const qty = (p: Product) => p.minSuggestedQty ?? 1;
   const total = products.reduce((sum, p) => sum + p.price * qty(p), 0);
 

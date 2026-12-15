@@ -111,7 +111,7 @@ test("order message money adds up to the cent and states the minimum truthfully"
     }));
     const lineCents = items.map((it) => toCents(it.price) * it.quantity);
     const totalCents = lineCents.reduce((a, b) => a + b, 0);
-    const text = buildOrderSummaryText(items, customer);
+    const text = buildOrderSummaryText(STORE, items, customer);
 
     lineCents.forEach((c, n) => assert.ok(text.includes(`= *${formatBRL(c / 100)}*`), `linha ${n} = ${c} centavos`));
     assert.ok(text.includes(`*Subtotal estimado:* ${formatBRL(totalCents / 100)}`), `subtotal ${totalCents} centavos`);
@@ -127,7 +127,7 @@ test("a cart of exactly R$ 150,00 counts as reaching the minimum", () => {
     const items = [firstCents, MIN_CENTS - firstCents].map((c, n) => ({
       productId: `p${n}`, slug: "", sku: "", name: "", image: "", variant: "", quantity: 1, price: c / 100,
     }));
-    assert.ok(buildOrderSummaryText(items, customer).includes("Condição atacado atingida"), `${items[0].price} + ${items[1].price}`);
+    assert.ok(buildOrderSummaryText(STORE, items, customer).includes("Condição atacado atingida"), `${items[0].price} + ${items[1].price}`);
   }
 });
 
@@ -136,7 +136,7 @@ test("WhatsApp link carries the message unchanged", () => {
   const alphabet = ["a", "Ç", "ã", " ", "\n", "&", "#", "%", "?", "+", "=", "/", "*", "😀", "R$", " "];
   for (let i = 0; i < RUNS; i++) {
     const message = Array.from({ length: r.int(0, 60) }, () => r.pick(alphabet)).join("");
-    const url = new URL(buildWhatsAppUrl(message));
+    const url = new URL(buildWhatsAppUrl(message, STORE));
     assert.equal(url.origin + url.pathname, `https://wa.me/${STORE.whatsappDigits}`);
     assert.equal(url.searchParams.get("text"), message);
   }
@@ -169,7 +169,7 @@ test("catalog filters return exactly the products that match", () => {
   const badges = [...Object.values(BADGE_PARAM), undefined];
   for (let i = 0; i < RUNS / 10; i++) {
     const params = { categoria: r.pick(slugs), badge: r.pick(badges), ate: r.pick([undefined, r.int(1, 2000), r.pick(PRODUCTS).price]) };
-    const got = new Set(filterProducts(params).map((p) => p.id));
+    const got = new Set(filterProducts(PRODUCTS, CATEGORIES, params).map((p) => p.id));
     const expected = PRODUCTS.filter(
       (p) =>
         (!params.categoria || p.categorySlug === params.categoria) &&
@@ -184,17 +184,17 @@ test("order message carries the coupon, its discount and the total after it", ()
   const items: CartItem[] = [
     { productId: "a", slug: "", sku: "A", name: "A", image: "", variant: "", price: 100, quantity: 2 },
   ];
-  const text = buildOrderSummaryText(items, customer, { code: "BEMVINDO5", discount: 10 });
+  const text = buildOrderSummaryText(STORE, items, customer, { code: "BEMVINDO5", discount: 10 });
   assert.ok(text.includes(`*Cupom BEMVINDO5:* -${formatBRL(10)}`), text);
   assert.ok(text.includes(`*Total com cupom:* ${formatBRL(190)}`), text);
   assert.ok(text.includes("Condição atacado atingida"), "mínimo conta o valor dos produtos");
-  assert.ok(!buildOrderSummaryText(items, customer).includes("Cupom"), "sem cupom, sem linha de cupom");
+  assert.ok(!buildOrderSummaryText(STORE, items, customer).includes("Cupom"), "sem cupom, sem linha de cupom");
 });
 
 test("delivery and shipping include the address, but pickup never shares it", () => {
   const address = "Rua de Teste, 42, Apto 3, Centro, Aparecida/SP";
   for (const fulfillment of ["delivery", "envio", "retirada"] as const) {
-    const message = buildOrderSummaryText([], { ...customer, fulfillment, address });
+    const message = buildOrderSummaryText(STORE, [], { ...customer, fulfillment, address });
     assert.equal(message.includes(address), fulfillment !== "retirada");
   }
 });

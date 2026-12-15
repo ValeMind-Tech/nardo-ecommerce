@@ -2,16 +2,10 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, MapPin, Store, Truck, Package, X } from "lucide-react";
-import { STORE } from "@/data/store";
+import { useCatalog } from "@/components/catalog/CatalogProvider";
 import type { FulfillmentMethod } from "@/lib/whatsapp";
 
 const key = "nv-delivery-v1";
-const cities = ["Aparecida", "Guaratinguetá"];
-const options = [
-  { method: "retirada", label: "Retirar na loja", detail: STORE.addressShort, Icon: Store },
-  { method: "delivery", label: "Receber em casa", detail: cities.join(" e "), Icon: Truck },
-  { method: "envio", label: "Envio para outra cidade", detail: "Frete sob consulta no WhatsApp", Icon: Package },
-] as const;
 
 const initial = {
   method: "retirada" as FulfillmentMethod,
@@ -22,15 +16,16 @@ type Selection = { value: Delivery; update: (value: Delivery) => void };
 const DeliveryContext = createContext<Selection | null>(null);
 
 export function DeliveryProvider({ children }: { children: ReactNode }) {
+  const { delivery } = useCatalog();
   const [value, setValue] = useState(initial);
   useEffect(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
-      if (saved && options.some(o => o.method === saved.method) &&
+      if (saved && ["retirada", "delivery", "envio"].includes(saved.method) &&
         Object.keys(initial).every(field => typeof saved[field] === "string") &&
-        (saved.method !== "delivery" || cities.includes(saved.city))) setValue(saved);
+        (saved.method !== "delivery" || delivery.cities.includes(saved.city))) setValue(saved);
     } catch { /* A seleção também funciona sem armazenamento. */ }
-  }, []);
+  }, [delivery.cities]);
 
   function update(next: Delivery) {
     setValue(next);
@@ -57,7 +52,14 @@ export function deliveryAddress(d: Delivery) {
 }
 
 export function DeliveryFields({ value, update }: Selection) {
+  const { store, delivery } = useCatalog();
+  const cities = delivery.cities.length ? delivery.cities : [store.city.replace(/\/.*$/, "")];
   const local = value.method === "delivery";
+  const options = [
+    { method: "retirada" as const, label: "Retirar na loja", detail: store.addressShort, Icon: Store },
+    { method: "delivery" as const, label: "Receber em casa", detail: cities.join(" e "), Icon: Truck },
+    { method: "envio" as const, label: "Envio para outra cidade", detail: delivery.shippingNote, Icon: Package },
+  ];
   function input(field: Exclude<keyof Delivery, "method">, label: string, autocomplete: string, optional = false) {
     return (
       <label className={`delivery-${field}`}>{label}
@@ -83,7 +85,7 @@ export function DeliveryFields({ value, update }: Selection) {
         </label>
       ))}
       {value.method === "retirada" ? (
-        <a href={STORE.mapsUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-cobalt-700 underline">
+        <a href={store.mapsUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-cobalt-700 underline">
           <MapPin size={16} /> Ver loja no Google Maps
         </a>
       ) : (
@@ -110,12 +112,13 @@ export function DeliveryFields({ value, update }: Selection) {
 }
 
 export function DeliveryButton() {
+  const { store } = useCatalog();
   const { value, update } = useDelivery();
   const [draft, setDraft] = useState(value);
   const dialog = useRef<HTMLDialogElement>(null);
   const pickup = value.method === "retirada";
   const title = pickup ? "Retirar em Aparecida" : value.city ? "Entregar em " + value.city : "Receber em casa";
-  const line = pickup ? STORE.addressShort.split(" – ")[0] : [value.street, value.number].filter(Boolean).join(", ") || "Informar endereço";
+  const line = pickup ? store.addressShort.split(" – ")[0] : [value.street, value.number].filter(Boolean).join(", ") || "Informar endereço";
   return (
     <>
       <button type="button" className="delivery-button" aria-haspopup="dialog" onClick={() => {

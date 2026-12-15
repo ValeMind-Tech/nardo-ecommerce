@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { SHELL } from "@/components/layout/shell";
 import { StoreStatus } from "@/components/ui/StoreStatus";
-import { CATEGORIES } from "@/data/categories";
-import { STORE } from "@/data/store";
+import type { Category, StoreInfo } from "@/lib/catalog-types";
 import { buildGeneralWhatsAppUrl } from "@/lib/whatsapp";
 
 const SHOP = [
@@ -23,7 +22,7 @@ const ORDER = [
 const heading = "text-[14px] font-semibold text-mk-ink";
 const link = "inline-flex min-h-11 items-center lg:min-h-8 text-[13px] text-mk-soft hover:text-cobalt-700 hover:underline";
 
-export function Footer() {
+export function Footer({ store, categories }: { store: StoreInfo; categories: Category[] }) {
   return (
     <footer className="border-t border-mk-line bg-white text-mk-ink">
       <div className={`${SHELL} grid grid-cols-2 gap-x-6 gap-y-8 py-10 sm:grid-cols-4 lg:py-12`}>
@@ -43,7 +42,7 @@ export function Footer() {
         <nav aria-label="Departamentos">
           <h2 className={heading}>Departamentos</h2>
           <ul className="mt-2">
-            {CATEGORIES.map((c) => (
+            {categories.map((c) => (
               <li key={c.slug}>
                 <Link href={`/catalogo?categoria=${c.slug}`} className={link}>
                   {c.name}
@@ -64,13 +63,13 @@ export function Footer() {
               </li>
             ))}
             <li>
-              <a href={buildGeneralWhatsAppUrl()} target="_blank" rel="noreferrer" className={link}>
+              <a href={buildGeneralWhatsAppUrl(store)} target="_blank" rel="noreferrer" className={link}>
                 Chamar no WhatsApp
               </a>
             </li>
             <li>
-              <a href={STORE.instagramUrl} target="_blank" rel="noreferrer" className={link}>
-                Instagram {STORE.instagramHandle}
+              <a href={store.instagramUrl} target="_blank" rel="noreferrer" className={link}>
+                Instagram {store.instagramHandle}
               </a>
             </li>
           </ul>
@@ -79,21 +78,21 @@ export function Footer() {
         <div className="max-sm:col-span-2">
           <h2 className={heading}>Loja física</h2>
           <address className="mt-3 space-y-3 text-[13px] not-italic leading-relaxed text-mk-soft">
-            <a href={STORE.mapsUrl} target="_blank" rel="noreferrer" className="block hover:text-cobalt-700 hover:underline">
-              {STORE.address}
+            <a href={store.mapsUrl} target="_blank" rel="noreferrer" className="block hover:text-cobalt-700 hover:underline">
+              {store.address}
             </a>
             <span className="block">
-              {STORE.hoursWeek}
+              {store.hoursWeek}
               <br />
-              {STORE.hoursSunday}
+              {store.hoursSunday}
             </span>
             <span className="block text-[13px]">
               <StoreStatus tone="light" />
             </span>
             <span className="tabular-nums block">
-              WhatsApp {STORE.whatsappDisplay}
+              WhatsApp {store.whatsappDisplay}
               <br />
-              Alternativo {STORE.secondaryPhone}
+              Alternativo {store.secondaryPhone}
             </span>
           </address>
         </div>
@@ -102,7 +101,7 @@ export function Footer() {
       <div className="border-t border-mk-line">
         <div className={`${SHELL} flex flex-col gap-1 py-4 text-[12px] text-mk-soft sm:flex-row sm:justify-between`}>
           <p>
-            © {new Date().getFullYear()} {STORE.name}. {STORE.city}.
+            © {new Date().getFullYear()} {store.name}. {store.city}.
           </p>
           <p>Preços e estoque confirmados pela loja no WhatsApp antes de fechar o pedido.</p>
         </div>

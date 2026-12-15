@@ -1,8 +1,7 @@
 /** Cupons de exemplo. O desconto aparece no checkout e vai no pedido; a loja confirma no WhatsApp. */
-export type Promo = { code: string; label: string; minSubtotal?: number } & (
-  | { kind: "percent"; percent: number }
-  | { kind: "fixed"; amount: number }
-);
+import type { Promo } from "../lib/catalog-types.ts";
+
+export type { Promo };
 
 export const PROMOS: Promo[] = [
   { code: "BEMVINDO5", kind: "percent", percent: 5, label: "5% de desconto" },

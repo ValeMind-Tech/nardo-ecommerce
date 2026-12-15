@@ -1,15 +1,8 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Figtree } from "next/font/google";
-import { CartProvider } from "@/components/cart/CartProvider";
-import { CartDrawer } from "@/components/cart/CartDrawer";
-import { MobileTabBar } from "@/components/layout/MobileTabBar";
-import { ShopperProvider } from "@/components/shopper/ShopperProvider";
-import { DeliveryProvider } from "@/components/layout/Delivery";
-import { Header } from "@/components/layout/Header";
-import { Footer } from "@/components/layout/Footer";
-import { STORE } from "@/data/store";
 import "./globals.css";
 import "./mare.css";
+import { readSettings } from "@/lib/db";
 
 const figtree = Figtree({
   subsets: ["latin"],
@@ -25,11 +18,13 @@ const bricolage = Bricolage_Grotesque({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: `${STORE.name} | Preço de Atacado em Aparecida/SP`,
-  description:
-    "Catálogo oficial do Atacado Nardo e Vera em Aparecida/SP. Capas personalizadas, eletrônicos, perfumes árabes, brinquedos, make, ferramentas e utilidades com pedido rápido no WhatsApp.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { store } = readSettings();
+  return {
+    title: store.name,
+    description: `Catálogo oficial do ${store.name} em ${store.city}, com pedido rápido no WhatsApp.`,
+  };
+}
 
 export default function RootLayout({
   children,
@@ -38,19 +33,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR" suppressHydrationWarning className={`${figtree.variable} ${bricolage.variable}`}>
-      <body className="flex min-h-screen flex-col text-mk-ink">
-        <ShopperProvider>
-          <CartProvider>
-            <DeliveryProvider>
-              <Header />
-              <main className="flex-1">{children}</main>
-            </DeliveryProvider>
-            <Footer />
-            <CartDrawer />
-            <MobileTabBar />
-          </CartProvider>
-        </ShopperProvider>
-      </body>
+      <body className="flex min-h-screen flex-col text-mk-ink">{children}</body>
     </html>
   );
 }
