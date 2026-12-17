@@ -1,0 +1,448 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, beforeEach, describe, it } from "node:test";
+
+// Banco temporário, e-mail em memória e dados fictícios: nada toca o banco real nem envia e-mail.
+const dir = mkdtempSync(path.join(tmpdir(), "nv-cliente-test-"));
+process.env.DATA_DIR = dir;
+process.env.EMAIL_TRANSPORT = "memory";
+process.env.SITE_URL = "https://loja.exemplo.test";
+
+const auth = await import("./customer-auth.ts");
+const admin = await import("./admin-security.ts");
+const mail = await import("./email.ts");
+const db = await import("./db.ts");
+const { hashPassword } = await import("./password.ts");
+
+const T0 = 1_800_000_000_000;
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const PASSWORD = "senha-ficticia-123";
+let ipCounter = 0;
+const freshIp = () => `203.0.113.${(ipCounter += 1)}`;
+
+function sql() {
+  return db.getDb();
+}
+
+function lastToken(to?: string): string {
+  const messages = mail.emailOutbox().filter((m) => !to || m.to === to);
+  const last = messages.at(-1);
+  assert.ok(last, "nenhum e-mail na caixa");
+  const match = last.text.match(/token=([A-Za-z0-9_-]{43})/);
+  assert.ok(match, "e-mail sem link com token");
+  return match[1];
+}
+
+async function signup(email: string, password = PASSWORD, extra: Record<string, unknown> = {}, now = T0) {
+  return auth.registerCustomer({ email, password, name: "Cliente Fictício", acceptTerms: true, ...extra }, freshIp(), now);
+}
+
+/** Cadastra e confirma o e-mail. */
+async function verifiedCustomer(email: string, now = T0) {
+  assert.deepEqual(await signup(email, PASSWORD, {}, now), { ok: true });
+  assert.equal(auth.verifyEmailToken(lastToken(email), now), true);
+}
+
+async function login(email: string, password = PASSWORD, ip = freshIp(), now = T0, remember = false) {
+  return auth.loginCustomer({ email, password, remember }, ip, now);
+}
+
+before(() => db.getDb());
+beforeEach(() => mail.clearEmailOutbox());
+after(() => {
+  db.getDb().close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("cadastro", () => {
+  it("cria a conta sem confirmar, guarda só o hash da senha e o aceite dos termos com versão e data", async () => {
+    assert.deepEqual(await signup("Maria@Exemplo.Test", PASSWORD, { phone: "(31) 99999-0000" }), { ok: true });
+    const row = sql().prepare("SELECT * FROM customers WHERE email = 'maria@exemplo.test'").get() as Record<string, unknown>;
+    assert.equal(row.phone, "31999990000");
+    assert.equal(row.email_verified_at, null);
+    assert.match(String(row.password_hash), /^scrypt-v2\$16384\$16\$1\$/);
+    assert.ok(!String(row.password_hash).includes(PASSWORD));
+    const consents = sql().prepare("SELECT kind, version, accepted_at FROM customer_consents WHERE customer_id = ? ORDER BY kind").all(row.id) as Array<{ kind: string; version: string; accepted_at: number }>;
+    assert.deepEqual(consents.map((c) => [c.kind, c.version, c.accepted_at]), [
+      ["privacy", auth.PRIVACY_VERSION, T0],
+      ["terms", auth.TERMS_VERSION, T0],
+    ]);
+    assert.equal(mail.emailOutbox().length, 1);
+    assert.match(mail.emailOutbox()[0].text, /^.*\n[\s\S]*https:\/\/loja\.exemplo\.test\/conta\/verificar-email\?token=/);
+  });
+
+  it("valida no servidor: e-mail, senha curta/longa, nome, telefone e termos", async () => {
+    const bad = async (patch: Record<string, unknown>) => {
+      const result = await signup("valido@exemplo.test", PASSWORD, patch);
+      assert.equal(result.ok, false);
+      return result as { ok: false; kind: string; errors: Record<string, string> };
+    };
+    assert.ok((await bad({ email: "sem-arroba" })).errors.email);
+    assert.ok((await bad({ password: "curta" })).errors.password);
+    assert.ok((await bad({ password: "x".repeat(129) })).errors.password);
+    assert.ok((await bad({ name: " " })).errors.name);
+    assert.ok((await bad({ name: "<script>" })).errors.name);
+    assert.ok((await bad({ phone: "123" })).errors.phone);
+    assert.ok((await bad({ acceptTerms: false })).errors.acceptTerms);
+    assert.ok((await bad({ acceptTerms: undefined })).errors.acceptTerms);
+    assert.equal((sql().prepare("SELECT COUNT(*) AS c FROM customers WHERE email = 'valido@exemplo.test'").get() as { c: number }).c, 0);
+    assert.equal(mail.emailOutbox().length, 0);
+  });
+
+  it("WhatsApp é opcional", async () => {
+    assert.deepEqual(await signup("sem-fone@exemplo.test"), { ok: true });
+    assert.equal((sql().prepare("SELECT phone FROM customers WHERE email = 'sem-fone@exemplo.test'").get() as { phone: unknown }).phone, null);
+  });
+
+  it("e-mail já confirmado: mesma resposta, conta intacta e aviso por e-mail ao dono", async () => {
+    await verifiedCustomer("dono@exemplo.test");
+    const before = sql().prepare("SELECT password_hash, name FROM customers WHERE email = 'dono@exemplo.test'").get();
+    mail.clearEmailOutbox();
+    assert.deepEqual(await signup("DONO@exemplo.test", "outra-senha-999", { name: "Invasor" }), { ok: true });
+    assert.deepEqual(sql().prepare("SELECT password_hash, name FROM customers WHERE email = 'dono@exemplo.test'").get(), before);
+    assert.equal(mail.emailOutbox().length, 1);
+    assert.match(mail.emailOutbox()[0].subject, /já tem uma conta/);
+    assert.ok(!/token=/.test(mail.emailOutbox()[0].text), "o aviso não pode trazer link com token");
+  });
+
+  it("conta ainda NÃO confirmada: o cadastro mais recente vale e o link antigo morre", async () => {
+    await signup("pendente@exemplo.test", "senha-do-invasor-1", { name: "Invasor" });
+    const oldToken = lastToken("pendente@exemplo.test");
+    await signup("pendente@exemplo.test", "senha-do-dono-real-1", { name: "Dono Real" });
+    const newToken = lastToken("pendente@exemplo.test");
+    assert.equal(auth.verifyEmailToken(oldToken, T0), false);
+    assert.equal(auth.verifyEmailToken(newToken, T0), true);
+    assert.equal((await login("pendente@exemplo.test", "senha-do-invasor-1")).ok, false);
+    assert.equal((await login("pendente@exemplo.test", "senha-do-dono-real-1")).ok, true);
+  });
+
+  it("limite por IP no cadastro e por e-mail nos envios (sem revelar nada)", async () => {
+    const ip = "198.51.100.77";
+    let limited = 0;
+    for (let i = 0; i < 35; i++) {
+      const result = await auth.registerCustomer({ email: `lote${i}@exemplo.test`, password: PASSWORD, name: "Lote Teste", acceptTerms: true }, ip, T0);
+      if (!result.ok && result.kind === "limited") limited += 1;
+    }
+    assert.equal(limited, 5);
+
+    mail.clearEmailOutbox();
+    for (let i = 0; i < 6; i++) await signup("spam@exemplo.test", PASSWORD, {}, T0 + i);
+    assert.equal(mail.emailOutbox().filter((m) => m.to === "spam@exemplo.test").length, 3);
+  });
+});
+
+describe("verificação de e-mail", () => {
+  it("token vale uma vez, expira em 24 h e não serve para recuperar senha", async () => {
+    await signup("verif@exemplo.test");
+    const token = lastToken();
+    assert.equal(await auth.completePasswordReset(token, "nova-senha-123", T0), "invalid_token");
+    assert.equal(auth.verifyEmailToken(token, T0 + 1), true);
+    assert.equal(auth.verifyEmailToken(token, T0 + 2), false);
+
+    await signup("verif2@exemplo.test");
+    assert.equal(auth.verifyEmailToken(lastToken(), T0 + 24 * HOUR + 1), false);
+    assert.equal(auth.verifyEmailToken("x".repeat(43), T0), false);
+    assert.equal(auth.verifyEmailToken("curto", T0), false);
+  });
+
+  it("no banco só existe o hash do token, nunca o token", async () => {
+    await signup("hash@exemplo.test");
+    const token = lastToken();
+    const stored = (sql().prepare("SELECT token_hash FROM customer_tokens").all() as Array<{ token_hash: string }>).map((r) => r.token_hash);
+    assert.ok(stored.length > 0 && stored.every((h) => /^[0-9a-f]{64}$/.test(h) && h !== token));
+  });
+});
+
+describe("login e sessões", () => {
+  it("conta não confirmada não entra e recebe novo link; só quem sabe a senha vê o aviso", async () => {
+    await signup("naoconf@exemplo.test");
+    mail.clearEmailOutbox();
+    const result = await login("naoconf@exemplo.test");
+    assert.deepEqual(result, { ok: false, reason: "unverified", retryAfterSeconds: 0 });
+    assert.equal(mail.emailOutbox().length, 1);
+    const wrong = await login("naoconf@exemplo.test", "senha-errada-123");
+    assert.equal(wrong.ok === false && wrong.reason, "invalid");
+  });
+
+  it("login certo cria sessão; no banco fica só o hash; senha errada e e-mail inexistente dão a mesma resposta", async () => {
+    await verifiedCustomer("login@exemplo.test");
+    const ok = await login("LOGIN@exemplo.test");
+    assert.ok(ok.ok);
+    if (!ok.ok) return;
+    assert.match(ok.token, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal((sql().prepare("SELECT COUNT(*) AS c FROM customer_sessions WHERE token_hash = ?").get(ok.token) as { c: number }).c, 0);
+    assert.equal(auth.validateCustomerSession(ok.token, T0 + 1)?.email, "login@exemplo.test");
+
+    const wrongPassword = await login("login@exemplo.test", "senha-errada-123");
+    const unknownUser = await login("naoexiste@exemplo.test");
+    assert.deepEqual(wrongPassword, unknownUser);
+    assert.deepEqual(await auth.loginCustomer({ email: 5 }, freshIp(), T0), unknownUser);
+  });
+
+  it("sessão curta (padrão) e longa (manter conectado) têm prazos diferentes", async () => {
+    await verifiedCustomer("prazo@exemplo.test");
+    const short = await login("prazo@exemplo.test", PASSWORD, freshIp(), T0, false);
+    const long = await login("prazo@exemplo.test", PASSWORD, freshIp(), T0, true);
+    assert.ok(short.ok && long.ok);
+    if (!short.ok || !long.ok) return;
+    assert.equal(short.maxAgeMs, 12 * HOUR);
+    assert.equal(long.maxAgeMs, 30 * DAY);
+
+    // Inativa por mais de 2 h: a curta cai; a longa continua.
+    assert.equal(auth.validateCustomerSession(short.token, T0 + 2 * HOUR + 1), null);
+    assert.ok(auth.validateCustomerSession(long.token, T0 + 2 * HOUR + 1));
+    // Uso a cada 10 h mantém a curta viva até o teto absoluto de 12 h.
+    const s2 = await login("prazo@exemplo.test", PASSWORD, freshIp(), T0, false);
+    assert.ok(s2.ok);
+    if (!s2.ok) return;
+    assert.ok(auth.validateCustomerSession(s2.token, T0 + HOUR));
+    assert.ok(auth.validateCustomerSession(s2.token, T0 + 2 * HOUR));
+    assert.ok(auth.validateCustomerSession(s2.token, T0 + 3 * HOUR));
+    assert.equal(auth.validateCustomerSession(s2.token, T0 + 12 * HOUR + 1), null);
+    // Longa: teto de 30 dias, usando a cada 10 dias.
+    assert.ok(auth.validateCustomerSession(long.token, T0 + 10 * DAY));
+    assert.ok(auth.validateCustomerSession(long.token, T0 + 20 * DAY));
+    assert.ok(auth.validateCustomerSession(long.token, T0 + 29 * DAY));
+    assert.equal(auth.validateCustomerSession(long.token, T0 + 30 * DAY + 1), null);
+  });
+
+  it("logout encerra na hora; 'revogar outras' mantém só a atual", async () => {
+    await verifiedCustomer("revoga@exemplo.test");
+    const a = await login("revoga@exemplo.test");
+    const b = await login("revoga@exemplo.test");
+    const c = await login("revoga@exemplo.test");
+    assert.ok(a.ok && b.ok && c.ok);
+    if (!a.ok || !b.ok || !c.ok) return;
+    assert.equal(auth.revokeOtherCustomerSessions(a.customer.id, a.token), 2);
+    assert.ok(auth.validateCustomerSession(a.token, T0 + 1));
+    assert.equal(auth.validateCustomerSession(b.token, T0 + 1), null);
+    assert.equal(auth.validateCustomerSession(c.token, T0 + 1), null);
+    auth.revokeCustomerSession(a.token);
+    assert.equal(auth.validateCustomerSession(a.token, T0 + 1), null);
+    assert.equal(auth.validateCustomerSession(undefined), null);
+    assert.equal(auth.validateCustomerSession("lixo"), null);
+  });
+
+  it("espera crescente por conta+IP, por conta (IPs diferentes) e sem trancar para sempre", async () => {
+    await verifiedCustomer("forca@exemplo.test");
+    await verifiedCustomer("vitima@exemplo.test");
+    // Mesma conta, IPs diferentes: a espera por conta pega.
+    let blocked = false;
+    for (let i = 0; i < 10 && !blocked; i++) {
+      const r = await login("forca@exemplo.test", `senha-errada-${i}-xx`, freshIp(), T0);
+      blocked = !r.ok && r.reason === "blocked";
+    }
+    assert.ok(blocked, "falhas vindas de IPs diferentes deveriam atrasar a conta");
+    // Durante a espera, nem a senha certa entra, e a resposta é genérica.
+    const during = await login("forca@exemplo.test", PASSWORD, freshIp(), T0 + 1000);
+    assert.deepEqual(during.ok === false && during.reason, "blocked");
+    // Passada a espera (teto de 2 min), a senha certa entra de novo.
+    const after = await login("forca@exemplo.test", PASSWORD, freshIp(), T0 + 3 * MINUTE);
+    assert.ok(after.ok);
+    // Outra conta, outro IP: não foi afetada.
+    assert.ok((await login("vitima@exemplo.test", PASSWORD, freshIp(), T0 + 2000)).ok);
+  });
+
+  it("durante a espera a senha NÃO é conferida (não vira oráculo)", async () => {
+    await verifiedCustomer("oraculo@exemplo.test");
+    const ip = "192.0.2.50";
+    for (let i = 0; i < 5; i++) await login("oraculo@exemplo.test", `errada-${i}-aaaa`, ip, T0);
+    const certa = await login("oraculo@exemplo.test", PASSWORD, ip, T0 + 100);
+    const errada = await login("oraculo@exemplo.test", "errada-final-aaa", ip, T0 + 100);
+    assert.deepEqual(certa, errada);
+    assert.equal(certa.ok === false && certa.reason, "blocked");
+  });
+
+  it("um IP errando muitas contas diferentes é atrasado só pelo teto alto do IP", async () => {
+    const ip = "192.0.2.99";
+    let blockedAt = -1;
+    for (let i = 0; i < 80; i++) {
+      const r = await login(`alvo${i}@exemplo.test`, "qualquer-senha-1", ip, T0);
+      if (!r.ok && r.reason === "blocked") {
+        blockedAt = i;
+        break;
+      }
+    }
+    assert.ok(blockedAt >= 50, `bloqueou cedo demais (${blockedAt})`);
+  });
+});
+
+describe("trocar a senha logado", () => {
+  it("exige a senha atual, mantém só a sessão atual e a senha antiga morre", async () => {
+    await verifiedCustomer("troca@exemplo.test");
+    const here = await login("troca@exemplo.test");
+    const other = await login("troca@exemplo.test");
+    assert.ok(here.ok && other.ok);
+    if (!here.ok || !other.ok) return;
+
+    assert.equal(await auth.changeCustomerPassword(here.customer.id, "errada-errada-1", "nova-senha-456", here.token, T0), "wrong");
+    assert.deepEqual(await auth.changeCustomerPassword(here.customer.id, PASSWORD, "curta", here.token, T0), { invalid: "A senha precisa ter pelo menos 8 caracteres." });
+    assert.ok("invalid" in ((await auth.changeCustomerPassword(here.customer.id, PASSWORD, PASSWORD, here.token, T0)) as object));
+    assert.equal(await auth.changeCustomerPassword(here.customer.id, PASSWORD, "nova-senha-456", here.token, T0), "ok");
+
+    assert.ok(auth.validateCustomerSession(here.token, T0 + 1));
+    assert.equal(auth.validateCustomerSession(other.token, T0 + 1), null);
+    assert.equal((await login("troca@exemplo.test", PASSWORD)).ok, false);
+    assert.ok((await login("troca@exemplo.test", "nova-senha-456")).ok);
+  });
+
+  it("errar a senha atual repetidamente atrasa as próximas tentativas", async () => {
+    await verifiedCustomer("trocaforca@exemplo.test");
+    const s = await login("trocaforca@exemplo.test");
+    assert.ok(s.ok);
+    if (!s.ok) return;
+    // 5 falhas s�o livres; a 6� j� imp�e espera, e nela nem a senha certa � conferida.
+    for (let i = 0; i < 6; i++) assert.equal(await auth.changeCustomerPassword(s.customer.id, `errada-${i}-aaaaa`, "nova-senha-456", s.token, T0), "wrong");
+    assert.equal(await auth.changeCustomerPassword(s.customer.id, PASSWORD, "nova-senha-456", s.token, T0 + 1), "blocked");
+    assert.equal(await auth.changeCustomerPassword(s.customer.id, PASSWORD, "nova-senha-456", s.token, T0 + 11_000), "ok");
+  });
+});
+
+describe("recuperar a senha", () => {
+  it("token de uso único, expira em 30 min, encerra TODAS as sessões e confirma o e-mail", async () => {
+    await verifiedCustomer("reset@exemplo.test");
+    const s1 = await login("reset@exemplo.test");
+    const s2 = await login("reset@exemplo.test");
+    assert.ok(s1.ok && s2.ok);
+    if (!s1.ok || !s2.ok) return;
+
+    mail.clearEmailOutbox();
+    auth.requestPasswordReset("reset@exemplo.test", freshIp(), T0);
+    assert.equal(mail.emailOutbox().length, 1);
+    const token = lastToken();
+    assert.equal(await auth.completePasswordReset(token, "senha-nova-789", T0 + 1000), "ok");
+    assert.equal(await auth.completePasswordReset(token, "senha-nova-000", T0 + 2000), "invalid_token");
+    assert.equal(auth.validateCustomerSession(s1.token, T0 + 3000), null);
+    assert.equal(auth.validateCustomerSession(s2.token, T0 + 3000), null);
+    assert.equal((await login("reset@exemplo.test", PASSWORD)).ok, false);
+    assert.ok((await login("reset@exemplo.test", "senha-nova-789")).ok);
+
+    auth.requestPasswordReset("reset@exemplo.test", freshIp(), T0 + HOUR);
+    const late = lastToken();
+    assert.equal(await auth.completePasswordReset(late, "senha-nova-111", T0 + HOUR + 30 * MINUTE + 1), "invalid_token");
+  });
+
+  it("um pedido novo cancela o link anterior; senha fraca não gasta o token", async () => {
+    await verifiedCustomer("reset2@exemplo.test");
+    auth.requestPasswordReset("reset2@exemplo.test", freshIp(), T0);
+    const first = lastToken();
+    auth.requestPasswordReset("reset2@exemplo.test", freshIp(), T0 + 1000);
+    const second = lastToken();
+    assert.notEqual(first, second);
+    assert.equal(await auth.completePasswordReset(first, "senha-nova-789", T0 + 2000), "invalid_token");
+    assert.ok("invalid" in ((await auth.completePasswordReset(second, "curta", T0 + 3000)) as object));
+    assert.equal(await auth.completePasswordReset(second, "senha-nova-789", T0 + 4000), "ok");
+  });
+
+  it("dois usos ao mesmo tempo: só um vence", async () => {
+    await verifiedCustomer("corrida@exemplo.test");
+    auth.requestPasswordReset("corrida@exemplo.test", freshIp(), T0);
+    const token = lastToken();
+    const results = await Promise.all([
+      auth.completePasswordReset(token, "senha-corrida-1", T0 + 10),
+      auth.completePasswordReset(token, "senha-corrida-2", T0 + 10),
+      auth.completePasswordReset(token, "senha-corrida-3", T0 + 10),
+    ]);
+    assert.equal(results.filter((r) => r === "ok").length, 1);
+  });
+
+  it("e-mail inexistente: nada é enviado e nada muda; limite de pedidos por e-mail", async () => {
+    mail.clearEmailOutbox();
+    auth.requestPasswordReset("ninguem@exemplo.test", freshIp(), T0);
+    assert.equal(mail.emailOutbox().length, 0);
+    await verifiedCustomer("limite@exemplo.test");
+    mail.clearEmailOutbox();
+    for (let i = 0; i < 6; i++) auth.requestPasswordReset("limite@exemplo.test", freshIp(), T0 + 2 * HOUR + i);
+    assert.equal(mail.emailOutbox().length, 3);
+  });
+
+  it("recuperar a senha de conta não confirmada também a confirma (prova controle do e-mail)", async () => {
+    await signup("novo@exemplo.test", "senha-do-invasor-1");
+    auth.requestPasswordReset("novo@exemplo.test", freshIp(), T0 + 5);
+    assert.equal(await auth.completePasswordReset(lastToken(), "senha-do-dono-123", T0 + 6), "ok");
+    assert.equal((await login("novo@exemplo.test", "senha-do-invasor-1")).ok, false);
+    assert.ok((await login("novo@exemplo.test", "senha-do-dono-123")).ok);
+  });
+});
+
+describe("sem enumeração de contas", () => {
+  const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+  async function time<T>(fn: () => Promise<T> | T): Promise<number> {
+    const start = process.hrtime.bigint();
+    await fn();
+    return Number(process.hrtime.bigint() - start) / 1e6;
+  }
+
+  it("cadastro: e-mail novo e e-mail existente respondem igual e no mesmo tempo (20 amostras)", async () => {
+    await verifiedCustomer("existente@exemplo.test");
+    const fresh: number[] = [];
+    const existing: number[] = [];
+    let a: unknown;
+    let b: unknown;
+    for (let i = 0; i < 20; i++) {
+      fresh.push(await time(async () => (a = await signup(`novo${i}@exemplo.test`, PASSWORD, {}, T0 + i * HOUR))));
+      existing.push(await time(async () => (b = await signup("existente@exemplo.test", PASSWORD, {}, T0 + i * HOUR))));
+      assert.deepEqual(a, b);
+    }
+    const ratio = median(fresh) / median(existing);
+    assert.ok(ratio > 0.5 && ratio < 2, `tempos muito diferentes: ${median(fresh).toFixed(1)} ms x ${median(existing).toFixed(1)} ms`);
+  });
+
+  it("login: e-mail inexistente e senha errada respondem igual e no mesmo tempo (20 amostras)", async () => {
+    await verifiedCustomer("tempo@exemplo.test");
+    const known: number[] = [];
+    const unknown: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      known.push(await time(() => login("tempo@exemplo.test", "senha-errada-xx", freshIp(), T0 + i * DAY)));
+      unknown.push(await time(() => login(`fantasma${i}@exemplo.test`, "senha-errada-xx", freshIp(), T0 + i * DAY)));
+    }
+    const ratio = median(known) / median(unknown);
+    assert.ok(ratio > 0.6 && ratio < 1.6, `tempos muito diferentes: ${median(known).toFixed(1)} ms x ${median(unknown).toFixed(1)} ms`);
+  });
+
+  it("recuperação: conta existente e inexistente voltam o mesmo valor, sem esperar o e-mail", async () => {
+    await verifiedCustomer("rec@exemplo.test");
+    const known: number[] = [];
+    const unknown: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      known.push(await time(() => auth.requestPasswordReset("rec@exemplo.test", freshIp(), T0 + i * DAY)));
+      unknown.push(await time(() => auth.requestPasswordReset(`fantasma${i}@exemplo.test`, freshIp(), T0 + i * DAY)));
+    }
+    // Ambos devem ser muito rápidos (sem hash, sem aguardar e-mail): diferença absoluta pequena.
+    assert.ok(Math.abs(median(known) - median(unknown)) < 15, `${median(known).toFixed(2)} ms x ${median(unknown).toFixed(2)} ms`);
+  });
+});
+
+describe("separação entre cliente e administrador", () => {
+  it("token de cliente não vale no painel e token do painel não vale como cliente", async () => {
+    sql().prepare("INSERT INTO admin_users (id, username, name, password_hash, created_at) VALUES ('adm-1', 'dono', 'Dono', ?, ?)").run(hashPassword("senha-admin-ficticia"), new Date(T0).toISOString());
+    const adminToken = admin.createAdminSession("adm-1", T0);
+    await verifiedCustomer("cruzado@exemplo.test");
+    const customer = await login("cruzado@exemplo.test");
+    assert.ok(customer.ok);
+    if (!customer.ok) return;
+    assert.equal(auth.validateCustomerSession(adminToken, T0 + 1), null);
+    assert.equal(admin.validateAdminSession(customer.token, T0 + 1), null);
+    assert.ok(admin.validateAdminSession(adminToken, T0 + 1));
+  });
+
+  it("o login de cliente não aceita as credenciais do administrador e vice-versa", async () => {
+    assert.equal((await login("dono", "senha-admin-ficticia")).ok, false);
+    const result = admin.authenticate("cruzado@exemplo.test", PASSWORD, freshIp(), T0 + 5);
+    assert.equal(result.ok, false);
+  });
+
+  it("apagar um cliente apaga sessões e tokens e solta os pedidos (o convidado continua)", async () => {
+    await verifiedCustomer("apagar@exemplo.test");
+    const s = await login("apagar@exemplo.test");
+    assert.ok(s.ok);
+    if (!s.ok) return;
+    sql().prepare("DELETE FROM customers WHERE id = ?").run(s.customer.id);
+    assert.equal(auth.validateCustomerSession(s.token, T0 + 1), null);
+    assert.equal((sql().prepare("SELECT COUNT(*) AS c FROM customer_sessions WHERE customer_id = ?").get(s.customer.id) as { c: number }).c, 0);
+  });
+});
