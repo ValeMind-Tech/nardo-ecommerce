@@ -40,11 +40,12 @@ interface Context {
 export async function mutation(
   request: NextRequest,
   handler: (context: Context) => Promise<NextResponse> | NextResponse,
-  options: { auth?: boolean } = {},
+  options: { auth?: boolean; noBody?: boolean } = {},
 ): Promise<NextResponse> {
   const rejected = checkMutation(request.headers);
   if (rejected) return json({ ok: false, error: rejected.error }, rejected.status);
-  const body = await readJsonBody(request);
+  // noBody: ações como excluir ou marcar padrão. Origin e Content-Type continuam exigidos acima.
+  const body = options.noBody ? {} : await readJsonBody(request);
   if (body === undefined || body === null || typeof body !== "object") return json({ ok: false, error: "Dados inválidos." }, 400);
   const customer = customerOf(request);
   if (options.auth && !customer) return json({ ok: false, error: "Entre na sua conta para continuar." }, 401);
@@ -54,3 +55,14 @@ export async function mutation(
 export function areaDisabledResponse(): NextResponse | null {
   return customerAreaEnabled() ? null : json({ ok: false, error: "Não encontrado." }, 404);
 }
+
+/** Rota GET que exige cliente logado. Área desligada = 404; sem sessão = 401. */
+export function readOnly(request: NextRequest, handler: (customer: Customer) => NextResponse): NextResponse {
+  const disabled = areaDisabledResponse();
+  if (disabled) return disabled;
+  const customer = customerOf(request);
+  if (!customer) return json({ ok: false, error: "Entre na sua conta para continuar." }, 401);
+  return handler(customer);
+}
+
+export const notFound = () => json({ ok: false, error: "Não encontrado." }, 404);
