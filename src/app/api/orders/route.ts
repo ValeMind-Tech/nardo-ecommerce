@@ -1,23 +1,19 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { withinWindowLimit } from "@/lib/admin-security";
+import { clientIp } from "@/lib/client-ip";
 import { insertOrder, listProducts, listPromos, type Order, type OrderItem } from "@/lib/db";
 import { applyPromo } from "@/lib/promo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_ORDERS_PER_WINDOW = 12;
-const WINDOW_MS = 10 * 60 * 1000;
-const hits = new Map<string, number[]>();
-
-function withinRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const recent = (hits.get(ip) ?? []).filter((time) => now - time < WINDOW_MS);
-  recent.push(now);
-  hits.set(ip, recent);
-  if (hits.size > 5000) hits.clear();
-  return recent.length <= MAX_ORDERS_PER_WINDOW;
-}
+// O IP pode ser compartilhado por muitos visitantes (proxy da hospedagem): o teto por IP é folgado,
+// só contra abuso em massa. O limite que protege de verdade é o por telefone.
+const MAX_ORDERS_PER_IP = 60;
+const IP_WINDOW_MS = 10 * 60 * 1000;
+const MAX_ORDERS_PER_PHONE = 6;
+const PHONE_WINDOW_MS = 30 * 60 * 1000;
 
 const payloadSchema = z.object({
   items: z
@@ -43,12 +39,9 @@ const payloadSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip") ||
-    "local";
+  const ip = clientIp(request.headers);
 
-  if (!withinRateLimit(ip)) {
+  if (!withinWindowLimit(`orders:ip:${ip}`, MAX_ORDERS_PER_IP, IP_WINDOW_MS)) {
     return NextResponse.json({ ok: false, error: "Muitos pedidos seguidos. Aguarde alguns minutos." }, { status: 429 });
   }
 
@@ -62,6 +55,11 @@ export async function POST(request: Request) {
   const parsed = payloadSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ ok: false, error: parsed.error.issues[0].message }, { status: 400 });
+  }
+
+  const phoneDigits = parsed.data.customer.phone.replace(/\D/g, "");
+  if (phoneDigits && !withinWindowLimit(`orders:phone:${phoneDigits}`, MAX_ORDERS_PER_PHONE, PHONE_WINDOW_MS)) {
+    return NextResponse.json({ ok: false, error: "Muitos pedidos seguidos. Aguarde alguns minutos." }, { status: 429 });
   }
 
   const products = new Map(listProducts().map((product) => [product.id, product]));

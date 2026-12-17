@@ -31,6 +31,7 @@ import {
 } from "@/lib/db";
 import { formatBRL } from "@/lib/catalog";
 import { discountPct } from "@/lib/recommend";
+import { requireAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -81,6 +82,7 @@ export default async function AdminDashboardPage({
 }: {
   searchParams: Promise<{ periodo?: string; metrica?: string }>;
 }) {
+  await requireAdmin();
   const { periodo, metrica } = await searchParams;
   const requested = Number(periodo);
   const period: Period = PERIODS.includes(requested as Period) ? (requested as Period) : 7;

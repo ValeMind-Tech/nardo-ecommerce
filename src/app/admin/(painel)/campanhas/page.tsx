@@ -5,6 +5,7 @@ import { CampaignForm } from "@/components/admin/CampaignForm";
 import { DeleteButton, SuccessBanner } from "@/components/admin/FormParts";
 import { deleteCampaignAction } from "@/app/admin/actions";
 import { listCampaignsWithMeta, listProducts } from "@/lib/db";
+import { requireAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,7 @@ export default async function AdminCampaignsPage({
 }: {
   searchParams: Promise<{ editar?: string; salvo?: string; excluida?: string; nova?: string }>;
 }) {
+  await requireAdmin();
   const { editar, salvo, excluida, nova } = await searchParams;
   const campaigns = listCampaignsWithMeta();
   const products = listProducts();

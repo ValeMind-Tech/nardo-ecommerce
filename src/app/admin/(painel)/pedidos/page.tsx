@@ -5,6 +5,7 @@ import { SuccessBanner } from "@/components/admin/FormParts";
 import { orderStatusAction } from "@/app/admin/actions";
 import { listOrders, type Order, type OrderStatus } from "@/lib/db";
 import { formatBRL } from "@/lib/catalog";
+import { requireAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +67,7 @@ export default async function AdminOrdersPage({
 }: {
   searchParams: Promise<{ status?: string; atualizado?: string }>;
 }) {
+  await requireAdmin();
   const { status = "", atualizado } = await searchParams;
   const orders = listOrders(200);
   const counts = { novo: 0, concluido: 0, cancelado: 0 } as Record<OrderStatus, number>;

@@ -1,19 +1,29 @@
 import "server-only";
 
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
-  countAdminUsers,
-  findAdminUser,
-  findAdminUserById,
-  insertAdminUser,
-  type AdminUser,
-} from "@/lib/db";
-import { hashPassword, verifyPassword } from "@/lib/password";
+  createAdminSession,
+  revokeAdminSession,
+  revokeOtherAdminSessions,
+  SESSION_MAX_AGE_MS,
+  validateAdminSession,
+} from "@/lib/admin-security";
+import { countAdminUsers, insertAdminUser, type AdminUser } from "@/lib/db";
+import { hashPassword } from "@/lib/password";
 
-const COOKIE = "nv_admin_session";
-const MAX_AGE = 60 * 60 * 24 * 7;
+const LEGACY_COOKIE = "nv_admin_session";
+
+// A loja pode rodar em HTTP puro na VPS. Ligue COOKIE_SECURE=1 quando houver HTTPS.
+function cookieSecure(): boolean {
+  return process.env.COOKIE_SECURE === "1";
+}
+
+// O prefixo __Host- exige Secure, então só vale quando o cookie é seguro.
+function cookieName(): string {
+  return cookieSecure() ? "__Host-nv_admin_session" : LEGACY_COOKIE;
+}
 
 function adminUsername(): string {
   return (process.env.ADMIN_USERNAME || "nardo").trim().toLowerCase();
@@ -56,54 +66,33 @@ export function ensureAdminUser(): void {
   }
 }
 
-export function checkCredentials(username: string, password: string): AdminUser | null {
-  const found = findAdminUser(username.trim().toLowerCase());
-  if (!found || !verifyPassword(password, found.passwordHash)) return null;
-  return { id: found.id, username: found.username, name: found.name, createdAt: found.createdAt };
-}
-
-function sign(payload: string): string {
-  return createHmac("sha256", sessionSecret()).update(payload).digest("hex");
-}
-
-function safeEqual(value: string, expected: string): boolean {
-  if (value.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(value), Buffer.from(expected));
-}
-
 export async function createSession(userId: string) {
-  const expiry = Date.now() + MAX_AGE * 1000;
-  const payload = `${userId}.${expiry}`;
-  (await cookies()).set(COOKIE, `${payload}.${sign(payload)}`, {
+  const token = createAdminSession(userId);
+  const jar = await cookies();
+  jar.delete(LEGACY_COOKIE);
+  jar.set(cookieName(), token, {
     httpOnly: true,
     sameSite: "lax",
-    // A loja pode rodar em HTTP puro na VPS. Ligue COOKIE_SECURE=1 quando houver HTTPS.
-    secure: process.env.COOKIE_SECURE === "1",
+    secure: cookieSecure(),
     path: "/",
-    maxAge: MAX_AGE,
+    maxAge: SESSION_MAX_AGE_MS / 1000,
   });
 }
 
 export async function destroySession() {
-  (await cookies()).delete(COOKIE);
+  const jar = await cookies();
+  revokeAdminSession(jar.get(cookieName())?.value);
+  jar.delete(cookieName());
+  jar.delete(LEGACY_COOKIE);
+}
+
+/** Depois de trocar a senha: encerra as outras sessões e mantém só a atual. */
+export async function revokeOtherSessions(userId: string) {
+  revokeOtherAdminSessions(userId, (await cookies()).get(cookieName())?.value);
 }
 
 export async function currentAdmin(): Promise<AdminUser | null> {
-  const value = (await cookies()).get(COOKIE)?.value;
-  if (!value) return null;
-
-  const parts = value.split(".");
-  if (parts.length < 3) return null;
-
-  const signature = parts.pop() as string;
-  const rawExpiry = parts.pop() as string;
-  const userId = parts.join(".");
-  const expiry = Number(rawExpiry);
-
-  if (!userId || !Number.isFinite(expiry) || expiry < Date.now()) return null;
-  if (!safeEqual(signature, sign(`${userId}.${rawExpiry}`))) return null;
-
-  return findAdminUserById(userId);
+  return validateAdminSession((await cookies()).get(cookieName())?.value);
 }
 
 export async function isAdmin(): Promise<boolean> {

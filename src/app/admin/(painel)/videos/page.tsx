@@ -6,6 +6,7 @@ import { DeleteButton, SuccessBanner } from "@/components/admin/FormParts";
 import { deleteReelAction } from "@/app/admin/actions";
 import { listProducts, listReels } from "@/lib/db";
 import { formatDuration } from "@/lib/videos";
+import { requireAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export default async function AdminVideosPage({
 }: {
   searchParams: Promise<{ editar?: string; salvo?: string; excluido?: string; novo?: string }>;
 }) {
+  await requireAdmin();
   const { editar, salvo, excluido, novo } = await searchParams;
   const reels = listReels();
   const products = listProducts();
