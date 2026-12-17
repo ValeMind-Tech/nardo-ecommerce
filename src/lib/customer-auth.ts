@@ -433,3 +433,28 @@ export async function completePasswordReset(token: string, newPassword: string, 
     return "ok" as const;
   })();
 }
+
+export interface CustomerProfile extends Customer {
+  createdAt: number;
+  consents: Array<{ kind: "terms" | "privacy"; version: string; acceptedAt: number }>;
+}
+
+/** Perfil para a tela "Minha conta": nunca inclui hash de senha. Mostra o aceite mais recente de cada tipo. */
+export function customerProfile(customerId: string): CustomerProfile | null {
+  const db = getDb();
+  const row = db.prepare("SELECT id, email, name, phone, password_hash, email_verified_at, created_at FROM customers WHERE id = ?").get(customerId) as
+    | (CustomerRow & { created_at: number })
+    | undefined;
+  if (!row) return null;
+  const consents = db
+    .prepare(
+      `SELECT kind, version, MAX(accepted_at) AS accepted_at FROM customer_consents
+        WHERE customer_id = ? GROUP BY kind ORDER BY kind`,
+    )
+    .all(customerId) as Array<{ kind: "terms" | "privacy"; version: string; accepted_at: number }>;
+  return {
+    ...toCustomer(row),
+    createdAt: row.created_at,
+    consents: consents.map((c) => ({ kind: c.kind, version: c.version, acceptedAt: c.accepted_at })),
+  };
+}
