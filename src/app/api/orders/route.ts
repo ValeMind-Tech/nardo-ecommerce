@@ -2,14 +2,17 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { withinWindowLimit } from "@/lib/admin-security";
 import { clientIp } from "@/lib/client-ip";
+import { normalizePhone } from "@/lib/phone";
 import { insertOrder, listProducts, listPromos, type Order, type OrderItem } from "@/lib/db";
 import { applyPromo } from "@/lib/promo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// O IP pode ser compartilhado por muitos visitantes (proxy da hospedagem): o teto por IP é folgado,
+// O IP pode ser compartilhado por muitos visitantes (proxy da hospedagem): os tetos por IP são folgados,
 // só contra abuso em massa. O limite que protege de verdade é o por telefone.
+// Pedidos válidos e requisições inválidas têm baldes separados: lixo não consome a cota de clientes de verdade.
+const MAX_INVALID_PER_IP = 300;
 const MAX_ORDERS_PER_IP = 60;
 const IP_WINDOW_MS = 10 * 60 * 1000;
 const MAX_ORDERS_PER_PHONE = 6;
@@ -28,7 +31,11 @@ const payloadSchema = z.object({
     .max(60),
   customer: z.object({
     name: z.string().trim().min(2, "Informe o nome.").max(120),
-    phone: z.string().trim().min(8, "Informe o WhatsApp.").max(30),
+    phone: z
+      .string()
+      .trim()
+      .max(30)
+      .refine((value) => normalizePhone(value) !== null, "Informe o WhatsApp com DDD (10 ou 11 números)."),
     city: z.string().trim().max(120).optional().default(""),
     address: z.string().trim().max(240).optional().default(""),
   }),
@@ -41,26 +48,23 @@ const payloadSchema = z.object({
 export async function POST(request: Request) {
   const ip = clientIp(request.headers);
 
-  if (!withinWindowLimit(`orders:ip:${ip}`, MAX_ORDERS_PER_IP, IP_WINDOW_MS)) {
-    return NextResponse.json({ ok: false, error: "Muitos pedidos seguidos. Aguarde alguns minutos." }, { status: 429 });
-  }
+  const tooMany = () =>
+    NextResponse.json({ ok: false, error: "Muitos pedidos seguidos. Aguarde alguns minutos." }, { status: 429 });
+  // Requisição inválida: responde 400 e só conta no balde de inválidas (que nunca bloqueia pedidos válidos).
+  const invalid = (error: string) =>
+    withinWindowLimit(`orders-invalid:ip:${ip}`, MAX_INVALID_PER_IP, IP_WINDOW_MS)
+      ? NextResponse.json({ ok: false, error }, { status: 400 })
+      : tooMany();
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ ok: false, error: "Pedido inválido." }, { status: 400 });
+    return invalid("Pedido inválido.");
   }
 
   const parsed = payloadSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ ok: false, error: parsed.error.issues[0].message }, { status: 400 });
-  }
-
-  const phoneDigits = parsed.data.customer.phone.replace(/\D/g, "");
-  if (phoneDigits && !withinWindowLimit(`orders:phone:${phoneDigits}`, MAX_ORDERS_PER_PHONE, PHONE_WINDOW_MS)) {
-    return NextResponse.json({ ok: false, error: "Muitos pedidos seguidos. Aguarde alguns minutos." }, { status: 429 });
-  }
+  if (!parsed.success) return invalid(parsed.error.issues[0].message);
 
   const products = new Map(listProducts().map((product) => [product.id, product]));
   const merged = new Map<string, { productId: string; name: string; variant: string; quantity: number; unitPrice: number }>();
@@ -88,8 +92,15 @@ export async function POST(request: Request) {
     ...line,
     lineTotal: Math.round(line.unitPrice * line.quantity * 100) / 100,
   }));
-  if (!items.length) {
-    return NextResponse.json({ ok: false, error: "Nenhum item válido no pedido." }, { status: 400 });
+  if (!items.length) return invalid("Nenhum item válido no pedido.");
+
+  // Só pedidos completos e válidos chegam aqui e gastam as cotas por IP e por telefone.
+  const phoneKey = normalizePhone(parsed.data.customer.phone) as string;
+  if (
+    !withinWindowLimit(`orders:ip:${ip}`, MAX_ORDERS_PER_IP, IP_WINDOW_MS) ||
+    !withinWindowLimit(`orders:phone:${phoneKey}`, MAX_ORDERS_PER_PHONE, PHONE_WINDOW_MS)
+  ) {
+    return tooMany();
   }
 
   const subtotal = Math.round(items.reduce((sum, item) => sum + item.lineTotal, 0) * 100) / 100;
