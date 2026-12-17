@@ -12,6 +12,7 @@ import {
   LogOut,
   Menu,
   Package,
+  Palette,
   Settings,
   ShoppingBag,
   Store,
@@ -30,6 +31,7 @@ const NAV = [
   { href: "/admin/cupons", label: "Cupons", icon: Ticket },
   { href: "/admin/campanhas", label: "Campanhas", icon: Images },
   { href: "/admin/videos", label: "Vídeos", icon: Clapperboard },
+  { href: "/admin/aparencia", label: "Aparência", icon: Palette },
   { href: "/admin/ajustes", label: "Ajustes", icon: Settings },
   { href: "/admin/conta", label: "Minha conta", icon: UserRound },
 ];

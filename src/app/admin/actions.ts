@@ -29,6 +29,7 @@ import {
   upsertPromo,
   upsertReel,
   updateOrderStatus,
+  writeAppearance,
   writeSettings,
   writeStorefront,
 } from "@/lib/db";
@@ -494,6 +495,36 @@ export async function storefrontAction(_prev: ActionState, form: FormData): Prom
   }
   refresh();
   redirect("/admin/vitrine?salvo=1");
+}
+
+/* ---------- Aparência ---------- */
+
+const appearanceFields = z.object({
+  mode: z.enum(["default", "custom"]),
+  background: z.string(),
+});
+
+export async function appearanceAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdminAction();
+  try {
+    const parsed = appearanceFields.safeParse({
+      mode: text(form, "mode"),
+      background: text(form, "background").toLowerCase(),
+    });
+    if (!parsed.success) return { error: "Escolha entre o fundo padrão e uma cor personalizada." };
+    if (parsed.data.mode === "custom") {
+      if (!/^#[0-9a-f]{6}$/.test(parsed.data.background)) {
+        return { error: "Informe uma cor válida em hexadecimal, como #f4f0ff." };
+      }
+      writeAppearance({ background: parsed.data.background });
+    } else {
+      writeAppearance({});
+    }
+  } catch (error) {
+    return fail(error);
+  }
+  refresh();
+  redirect("/admin/aparencia?salvo=1");
 }
 
 /* ---------- Ajustes ---------- */

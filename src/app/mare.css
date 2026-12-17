@@ -12,7 +12,10 @@
   --rim: inset 0 1px 0 #ffffff33, inset 0 0 0 1px #ffffffa6;
   --glass: linear-gradient(135deg,#ffffffbd,#ffffff5e);
   --radius-tile: 18px;
+  /* Fundo padrão da loja; o painel pode trocar por uma cor fixa via --site-bg no <html>. */
+  --site-pattern: radial-gradient(ellipse 75% 80% at 95% 15%,#afc2fc,transparent 81%),radial-gradient(ellipse 70% 75% at 7% 87%,#bddaff,transparent 86%),linear-gradient(145deg,#adc9ff,#eff9ff 46%,#d2cbff 86%,#90b8ee);
 }
+html { background-color: var(--site-bg, var(--color-mk-ground)) }
 body {
   background: transparent;
   isolation: isolate;
@@ -24,10 +27,7 @@ body::before {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 75% 80% at 95% 15%,#afc2fc,transparent 81%),
-    radial-gradient(ellipse 70% 75% at 7% 87%,#bddaff,transparent 86%),
-    linear-gradient(145deg,#adc9ff,#eff9ff 46%,#d2cbff 86%,#90b8ee);
+  background: var(--site-bg, var(--site-pattern));
 }
 :focus-visible { outline-color: var(--link) }
 @layer utilities {
@@ -290,9 +290,6 @@ body:has(.delivery-dialog[open]) { overflow: hidden }
 .mare-header { background: #edf5ffda; border-radius: 24px; margin-block: 10px; }
 .mare-header .mare-cart { background: #102650; }
 .mare-header form[role=search] { background: #ffffffc9; }
-.premium-wide .campaign { border-radius: 0; box-shadow: none; padding-inline: max(6%, (100% - 76rem)/2); }
-.premium-wide h1 { font-size: clamp(3.7rem,7.6vw,7.6rem); line-height: .91; letter-spacing: -.055em; font-weight: 650; }
-.premium-wide .campaign p { font-size: 1.1rem; margin: 18px 0 24px; }
 .campaign-offer a { min-height: 52px; padding-inline: 24px; }
 .mare-shelf.full { background: none; box-shadow: none; padding: 0; }
 /* Home: o vídeo só toca com o ponteiro (ou foco) em cima do card e o card cresce. */
@@ -336,10 +333,6 @@ body:has(.delivery-dialog[open]) { overflow: hidden }
   .mare-shelf.full li { flex-basis: calc((100% - 48px)/4.5) }
 }
 @media(max-width:670px){
-  .premium-wide .campaign { padding-inline: 0 }
-  .premium-wide .mare-deck:not(.with-clips) .perfume img { object-position: 72% center }
-  .premium-wide h1 { font-size: 10vw }
-  .premium-wide .campaign p { margin: 10px 0 15px; font-size: .95rem }
   .with-clips .campaign-offer a { padding-inline: 12px; font-size: .83rem; min-height: 44px }
   .premium-detail { padding: 8px }
   .mare-shelf.full { padding: 0 5px }

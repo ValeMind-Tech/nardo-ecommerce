@@ -1,8 +1,9 @@
+import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import "./globals.css";
 import "./mare.css";
-import { readSettings } from "@/lib/db";
+import { readAppearance, readSettings } from "@/lib/db";
 
 const figtree = Figtree({
   subsets: ["latin"],
@@ -31,8 +32,14 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const { background } = readAppearance();
   return (
-    <html lang="pt-BR" suppressHydrationWarning className={`${figtree.variable} ${bricolage.variable}`}>
+    <html
+      lang="pt-BR"
+      suppressHydrationWarning
+      className={`${figtree.variable} ${bricolage.variable}`}
+      style={background ? ({ "--site-bg": background } as CSSProperties) : undefined}
+    >
       <body className="flex min-h-screen flex-col text-mk-ink">{children}</body>
     </html>
   );

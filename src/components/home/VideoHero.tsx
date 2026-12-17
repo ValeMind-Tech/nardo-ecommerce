@@ -48,7 +48,7 @@ export function VideoHero({ campaigns }: { campaigns: Campaign[] }) {
   }, [auto, visible, isOpen, index, revision]);
 
   return (
-    <section ref={root} aria-label="Destaques rotativos" className={campaign.videos ? SHELL : "premium-wide"}
+    <section ref={root} aria-label="Destaques rotativos" className={SHELL}
       onPointerDown={() => restart(n => n + 1)}>
       <div key={index} className={`mare-deck ${campaign.videos ? "with-clips" : ""}`}>
         {product && (

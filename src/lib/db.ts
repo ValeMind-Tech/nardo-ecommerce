@@ -51,6 +51,12 @@ export interface StorefrontSettings {
   dealProductId?: string;
 }
 
+/** Aparência do site. Sem cor definida, a loja usa o degradê azul padrão. */
+export interface AppearanceSettings {
+  /** Cor de fundo do site em hexadecimal (#rrggbb). */
+  background?: string;
+}
+
 export type OrderStatus = "novo" | "concluido" | "cancelado";
 export type FulfillmentKind = "retirada" | "delivery" | "envio";
 
@@ -697,6 +703,28 @@ export function writeStorefront(value: StorefrontSettings) {
   const normalized: StorefrontSettings = value.dealProductId ? { dealProductId: value.dealProductId } : {};
   getDb()
     .prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('storefront', ?)")
+    .run(JSON.stringify(normalized));
+}
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+function normalizeBackground(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const color = value.trim().toLowerCase();
+  return HEX_COLOR.test(color) ? color : undefined;
+}
+
+export function readAppearance(): AppearanceSettings {
+  const value = readSetting<AppearanceSettings>("appearance", {});
+  const background = normalizeBackground(value?.background);
+  return background ? { background } : {};
+}
+
+export function writeAppearance(value: AppearanceSettings) {
+  const background = normalizeBackground(value.background);
+  const normalized: AppearanceSettings = background ? { background } : {};
+  getDb()
+    .prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('appearance', ?)")
     .run(JSON.stringify(normalized));
 }
 
