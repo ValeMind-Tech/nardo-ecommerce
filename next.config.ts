@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-// Cabeçalhos básicos de segurança. Sem CSP por enquanto e sem HSTS (a VPS ainda roda em HTTP).
+// Cabeçalhos básicos de segurança. Sem CSP por enquanto. HSTS fica no proxy da hospedagem, que entrega o HTTPS.
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

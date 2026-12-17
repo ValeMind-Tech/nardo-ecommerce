@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { getDb, findAdminUser, findAdminUserById, type AdminUser } from "./db.ts";
 import { hashPassword, verifyPassword } from "./password.ts";
 
@@ -27,6 +27,8 @@ export const USER_POLICY: BackoffPolicy = { free: 6, baseMs: 5 * SECOND, capMs: 
 // Só IP: teto generoso contra abuso em massa, não a defesa principal.
 export const IP_POLICY: BackoffPolicy = { free: 50, baseMs: 2 * SECOND, capMs: 60 * SECOND, forgetMs: 15 * MINUTE };
 // Senha atual na tela Minha conta (já exige sessão).
+// Dispositivo conhecido do administrador: cota própria, não afetada por quem erra a senha de fora.
+export const DEVICE_POLICY: BackoffPolicy = { free: 5, baseMs: 10 * SECOND, capMs: 5 * MINUTE, forgetMs: 60 * MINUTE };
 export const PASSWORD_CHANGE_POLICY: BackoffPolicy = { free: 5, baseMs: 10 * SECOND, capMs: 5 * MINUTE, forgetMs: 60 * MINUTE };
 
 type LimitRow = { count: number; window_start: number; blocked_until: number; updated_at: number };
@@ -54,8 +56,20 @@ export function blockedSeconds(keys: string[], now = Date.now()): number {
   return remaining;
 }
 
+let callsSincePurge = 0;
+const PURGE_EVERY = 100;
+
+/** Limpeza barata: a cada 100 chamadas apaga os limites antigos. */
+function maybePurge(now: number): void {
+  callsSincePurge += 1;
+  if (callsSincePurge < PURGE_EVERY) return;
+  callsSincePurge = 0;
+  purgeRateLimits(now);
+}
+
 /** Registra uma falha e define até quando a próxima tentativa fica em espera. */
 export function registerFailure(key: string, policy: BackoffPolicy, now = Date.now()): void {
+  maybePurge(now);
   const db = getDb();
   db.transaction(() => {
     const row = readLimit(key);
@@ -77,6 +91,7 @@ export function clearLimit(key: string): void {
  * Devolve true quando a chamada ainda cabe no limite.
  */
 export function withinWindowLimit(key: string, max: number, windowMs: number, now = Date.now()): boolean {
+  maybePurge(now);
   const db = getDb();
   return db.transaction(() => {
     const row = readLimit(key);
@@ -118,28 +133,75 @@ function loginKeys(username: string, ip: string) {
   return { pair: `login:pair:${user}|${ip}`, user: `login:user:${user}`, ip: `login:ip:${ip}` };
 }
 
+/* ---------- Cookie de dispositivo conhecido ---------- */
+
+export const DEVICE_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+
+function deviceSignature(payload: string, secret: string): Buffer {
+  return createHmac("sha256", secret).update(`nv-device:${payload}`).digest();
+}
+
+/** Valor do cookie: usuário.nonce.expira.assinatura. Só ids opacos, nenhum dado pessoal. */
+export function issueDeviceToken(userId: string, secret: string, now = Date.now()): string {
+  const payload = `${userId}.${randomBytes(16).toString("base64url")}.${now + DEVICE_MAX_AGE_MS}`;
+  return `${payload}.${deviceSignature(payload, secret).toString("base64url")}`;
+}
+
+/** Devolve o identificador do dispositivo se o cookie é autêntico, não venceu e é deste usuário. */
+export function verifyDeviceToken(token: string | undefined, userId: string, secret: string, now = Date.now()): string | null {
+  if (!token || !secret || token.length > 300) return null;
+  const parts = token.split(".");
+  if (parts.length !== 4) return null;
+  const [tokenUser, nonce, rawExpiry, signature] = parts;
+  const expiry = Number(rawExpiry);
+  if (tokenUser !== userId || !nonce || !Number.isFinite(expiry) || expiry <= now) return null;
+  const expected = deviceSignature(`${tokenUser}.${nonce}.${rawExpiry}`, secret);
+  const given = Buffer.from(signature, "base64url");
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  return nonce;
+}
+
+export interface DeviceContext {
+  token?: string;
+  secret: string;
+}
+
 export type LoginResult = { ok: true; user: AdminUser } | { ok: false; blocked: boolean; retryAfterSeconds: number };
 
-export function authenticate(rawUsername: string, password: string, ip: string, now = Date.now()): LoginResult {
+export function authenticate(
+  rawUsername: string,
+  password: string,
+  ip: string,
+  now = Date.now(),
+  device?: DeviceContext,
+): LoginResult {
   const username = rawUsername.trim().toLowerCase();
   const keys = loginKeys(username, ip);
+  const found = findAdminUser(username);
+  const deviceId = found && device ? verifyDeviceToken(device.token, found.id, device.secret, now) : null;
+  const deviceKey = deviceId ? `login:device:${deviceId}` : null;
 
   // Em espera: recusa sem conferir a senha. A resposta é a mesma para qualquer usuário.
-  const wait = blockedSeconds([keys.pair, keys.user, keys.ip], now);
+  // Dispositivo conhecido só respeita a própria cota, não a espera compartilhada por usuário/IP.
+  const wait = deviceKey ? blockedSeconds([deviceKey], now) : blockedSeconds([keys.pair, keys.user, keys.ip], now);
   if (wait > 0) return { ok: false, blocked: true, retryAfterSeconds: wait };
 
-  const found = findAdminUser(username);
   // Usuário inexistente gasta o mesmo tempo de verificação, com um hash fictício.
   const valid = verifyPassword(password, found?.passwordHash ?? fakeHash());
   if (!found || !valid) {
-    registerFailure(keys.pair, PAIR_POLICY, now);
-    registerFailure(keys.user, USER_POLICY, now);
-    registerFailure(keys.ip, IP_POLICY, now);
+    if (deviceKey) {
+      registerFailure(deviceKey, DEVICE_POLICY, now);
+    } else {
+      registerFailure(keys.pair, PAIR_POLICY, now);
+      registerFailure(keys.user, USER_POLICY, now);
+      registerFailure(keys.ip, IP_POLICY, now);
+    }
     return { ok: false, blocked: false, retryAfterSeconds: 0 };
   }
 
   clearLimit(keys.pair);
   clearLimit(keys.user);
+  if (deviceKey) clearLimit(deviceKey);
   return { ok: true, user: { id: found.id, username: found.username, name: found.name, createdAt: found.createdAt } };
 }
 

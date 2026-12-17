@@ -5,15 +5,20 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   createAdminSession,
+  DEVICE_MAX_AGE_MS,
+  issueDeviceToken,
   revokeAdminSession,
   revokeOtherAdminSessions,
   SESSION_MAX_AGE_MS,
   validateAdminSession,
+  verifyDeviceToken,
+  type DeviceContext,
 } from "@/lib/admin-security";
+import { cookieName as nameFor, cookieOptions, DEVICE_COOKIE, expiredCookieOptions, SESSION_COOKIE } from "@/lib/cookie-options";
 import { countAdminUsers, insertAdminUser, type AdminUser } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 
-const LEGACY_COOKIE = "nv_admin_session";
+const LEGACY_COOKIE = SESSION_COOKIE;
 
 // A loja pode rodar em HTTP puro na VPS. Ligue COOKIE_SECURE=1 quando houver HTTPS.
 function cookieSecure(): boolean {
@@ -22,7 +27,11 @@ function cookieSecure(): boolean {
 
 // O prefixo __Host- exige Secure, então só vale quando o cookie é seguro.
 function cookieName(): string {
-  return cookieSecure() ? "__Host-nv_admin_session" : LEGACY_COOKIE;
+  return nameFor(SESSION_COOKIE, cookieSecure());
+}
+
+function deviceCookieName(): string {
+  return nameFor(DEVICE_COOKIE, cookieSecure());
 }
 
 function adminUsername(): string {
@@ -66,23 +75,29 @@ export function ensureAdminUser(): void {
   }
 }
 
+/** Cookie de dispositivo conhecido (assinado) e o segredo para conferi-lo. */
+export async function deviceContext(): Promise<DeviceContext> {
+  return { token: (await cookies()).get(deviceCookieName())?.value, secret: sessionSecret() };
+}
+
 export async function createSession(userId: string) {
   const token = createAdminSession(userId);
   const jar = await cookies();
   jar.delete(LEGACY_COOKIE);
-  jar.set(cookieName(), token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: cookieSecure(),
-    path: "/",
-    maxAge: SESSION_MAX_AGE_MS / 1000,
-  });
+  jar.set(cookieName(), token, cookieOptions(cookieSecure(), SESSION_MAX_AGE_MS / 1000));
+
+  // Marca este navegador como conhecido por 90 dias. Mantém o cookie atual se ainda for válido.
+  const secret = sessionSecret();
+  if (secret && !verifyDeviceToken(jar.get(deviceCookieName())?.value, userId, secret)) {
+    jar.set(deviceCookieName(), issueDeviceToken(userId, secret), cookieOptions(cookieSecure(), DEVICE_MAX_AGE_MS / 1000));
+  }
 }
 
 export async function destroySession() {
   const jar = await cookies();
   revokeAdminSession(jar.get(cookieName())?.value);
-  jar.delete(cookieName());
+  // Cookie __Host- só some se o apagamento repetir Secure e Path=/.
+  jar.set(cookieName(), "", expiredCookieOptions(cookieSecure()));
   jar.delete(LEGACY_COOKIE);
 }
 

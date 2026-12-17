@@ -206,3 +206,74 @@ describe("troca de senha", () => {
     assert.equal(security.checkCurrentPassword("usr-2", "outra-senha-456", T0 + 10 * MINUTE), "ok");
   });
 });
+
+describe("cookie de dispositivo conhecido", () => {
+  const secret = "segredo-ficticio-de-teste";
+
+  before(() => {
+    db.insertAdminUser({ id: "usr-9", username: "dono", name: "Teste", passwordHash: hashPassword("senha-dono-789"), createdAt: "x" });
+  });
+
+  it("assina, confere e rejeita adulteração, outro usuário, outro segredo e vencimento", () => {
+    const token = security.issueDeviceToken("usr-9", secret, T0);
+    assert.ok(security.verifyDeviceToken(token, "usr-9", secret, T0 + 1000));
+    assert.equal(security.verifyDeviceToken(token, "usr-1", secret, T0 + 1000), null, "de outro usuário");
+    assert.equal(security.verifyDeviceToken(token, "usr-9", "outro-segredo", T0 + 1000), null, "outro segredo");
+    assert.equal(security.verifyDeviceToken(token, "usr-9", secret, T0 + security.DEVICE_MAX_AGE_MS + 1), null, "vencido");
+    assert.equal(security.verifyDeviceToken(token.slice(0, -2) + "AA", "usr-9", secret, T0), null, "assinatura alterada");
+    const [user, nonce, , sig] = token.split(".");
+    assert.equal(security.verifyDeviceToken(`${user}.${nonce}.${T0 * 2}.${sig}`, "usr-9", secret, T0), null, "validade estendida");
+    assert.equal(security.verifyDeviceToken(undefined, "usr-9", secret, T0), null);
+    assert.equal(security.verifyDeviceToken(token, "usr-9", "", T0), null);
+  });
+
+  it("não carrega dado pessoal além do id opaco do usuário", () => {
+    const token = security.issueDeviceToken("usr-9", secret, T0);
+    assert.equal(token.includes("dono"), false);
+  });
+
+  it("robô sem cookie tranca o usuário para ele, mas o administrador com cookie ainda entra", () => {
+    const device = { token: security.issueDeviceToken("usr-9", secret, T0), secret };
+    // O robô troca de IP a cada tentativa, então só o limite por usuário o segura.
+    for (let i = 0; i < 12; i++) security.authenticate("dono", "chute", `203.0.113.${100 + i}`, T0 + i);
+    const wait = security.blockedSeconds(["login:user:dono"], T0 + 20);
+    assert.ok(wait > 0, "o limite compartilhado está em espera");
+    // Sem cookie: recusado, mesmo com a senha certa.
+    assert.equal(blocked(security.authenticate("dono", "senha-dono-789", "203.0.113.51", T0 + 20)), true);
+    // Com cookie válido: entra.
+    assert.equal(security.authenticate("dono", "senha-dono-789", "203.0.113.51", T0 + 20, device).ok, true);
+  });
+
+  it("cookie forjado ou de outro usuário não vale", () => {
+    for (let i = 0; i < 12; i++) security.authenticate("dono", "chute", `203.0.114.${i}`, T0 + 100 + i);
+    const forged = { token: `usr-9.AAAA.${T0 + security.DEVICE_MAX_AGE_MS}.${"A".repeat(43)}`, secret };
+    const otherUser = { token: security.issueDeviceToken("usr-1", secret, T0), secret };
+    assert.equal(blocked(security.authenticate("dono", "senha-dono-789", "203.0.113.61", T0 + 120, forged)), true);
+    assert.equal(blocked(security.authenticate("dono", "senha-dono-789", "203.0.113.61", T0 + 120, otherUser)), true);
+  });
+
+  it("o dispositivo tem cota própria: errar demais com cookie também atrasa", () => {
+    const device = { token: security.issueDeviceToken("usr-9", secret, T0), secret };
+    const t = T0 + 10 * HOUR;
+    for (let i = 0; i < security.DEVICE_POLICY.free + 1; i++) security.authenticate("dono", "errada", "203.0.113.70", t + i, device);
+    assert.equal(blocked(security.authenticate("dono", "senha-dono-789", "203.0.113.70", t + 100, device)), true);
+    assert.equal(security.authenticate("dono", "senha-dono-789", "203.0.113.70", t + security.DEVICE_POLICY.capMs + 1000, device).ok, true);
+  });
+
+  it("falha com cookie não conta no limite compartilhado do usuário", () => {
+    const device = { token: security.issueDeviceToken("usr-9", secret, T0), secret };
+    const t = T0 + 30 * HOUR;
+    security.authenticate("dono", "errada", "203.0.113.80", t, device);
+    const row = db.getDb().prepare("SELECT COUNT(*) AS n FROM rate_limits WHERE key LIKE 'login:%' AND key LIKE '%dono%' AND updated_at = ?").get(t) as { n: number };
+    assert.equal(row.n, 0);
+  });
+});
+
+describe("limpeza da tabela de limites", () => {
+  it("apaga limites antigos durante o uso normal, sem depender do login do admin", () => {
+    db.getDb().prepare("INSERT INTO rate_limits (key, count, window_start, blocked_until, updated_at) VALUES ('orders:ip:velho', 1, ?, 0, ?)").run(T0 - 10 * HOUR, T0 - 10 * HOUR);
+    for (let i = 0; i < 100; i++) security.withinWindowLimit(`orders:ip:novo${i}`, 5, 10 * MINUTE, T0 + 50 * HOUR);
+    const old = db.getDb().prepare("SELECT COUNT(*) AS n FROM rate_limits WHERE key = 'orders:ip:velho'").get() as { n: number };
+    assert.equal(old.n, 0);
+  });
+});

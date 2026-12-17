@@ -9,6 +9,7 @@ import {
   adminConfigured,
   createSession,
   destroySession,
+  deviceContext,
   ensureAdminUser,
   requireAdminAction,
   revokeOtherSessions,
@@ -98,7 +99,7 @@ export async function loginAction(_prev: ActionState, form: FormData): Promise<A
   const username = String(form.get("username") ?? "").trim();
   const password = String(form.get("password") ?? "");
   if (!username || !password) return { error: "Informe usuário e senha." };
-  const result = authenticate(username, password, clientIp(await headers()));
+  const result = authenticate(username, password, clientIp(await headers()), Date.now(), await deviceContext());
   if (!result.ok) {
     return {
       error: result.blocked
