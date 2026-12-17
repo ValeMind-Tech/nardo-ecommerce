@@ -1,7 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { withinWindowLimit } from "@/lib/admin-security";
 import { clientIp } from "@/lib/client-ip";
+import { addressCity, addressLine, getAddress } from "@/lib/customer-addresses";
+import { customerForOrder } from "@/lib/customer-orders";
+import { customerCookieName } from "@/lib/customer-http";
 import { normalizePhone } from "@/lib/phone";
 import { insertOrder, listProducts, listPromos, type Order, type OrderItem } from "@/lib/db";
 import { applyPromo } from "@/lib/promo";
@@ -43,9 +46,11 @@ const payloadSchema = z.object({
   payment: z.string().trim().max(30).optional().default("A combinar"),
   notes: z.string().trim().max(600).optional().default(""),
   couponCode: z.string().trim().max(30).optional().default(""),
+  // Só vale para cliente logado: preenche endereço e cidade com um endereço salvo dele.
+  addressId: z.string().max(64).optional(),
 });
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   const ip = clientIp(request.headers);
 
   const tooMany = () =>
@@ -108,14 +113,26 @@ export async function POST(request: Request) {
   const discount = coupon.status === "applied" ? coupon.discount : 0;
   const total = Math.round((subtotal - discount) * 100) / 100;
 
+  // Cliente logado: o pedido fica ligado à conta (id vindo só da sessão). Convidado segue como sempre.
+  const customerId = customerForOrder(request.cookies.get(customerCookieName())?.value, request.headers.get("origin"));
+  let address = parsed.data.customer.address;
+  let city = parsed.data.customer.city;
+  if (customerId && parsed.data.addressId) {
+    const saved = getAddress(customerId, parsed.data.addressId);
+    if (saved) {
+      if (!address) address = addressLine(saved);
+      if (!city) city = addressCity(saved);
+    }
+  }
+
   const id = `ped-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const order: Order = {
     id,
     createdAt: new Date().toISOString(),
     customerName: parsed.data.customer.name,
     customerPhone: parsed.data.customer.phone,
-    city: parsed.data.customer.city,
-    address: parsed.data.customer.address,
+    city,
+    address,
     fulfillment: parsed.data.fulfillment,
     payment: parsed.data.payment || "A combinar",
     notes: parsed.data.notes,
@@ -128,7 +145,7 @@ export async function POST(request: Request) {
   };
 
   try {
-    insertOrder(order);
+    insertOrder(order, customerId);
   } catch {
     return NextResponse.json({ ok: false, error: "Não foi possível registrar o pedido." }, { status: 500 });
   }

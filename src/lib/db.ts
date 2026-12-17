@@ -1083,14 +1083,14 @@ export function listOrders(limit = 200): Order[] {
   return rows.map((row) => toOrder(row, byOrder.get(row.id) ?? []));
 }
 
-export function insertOrder(order: Order) {
+export function insertOrder(order: Order, customerId: string | null = null) {
   const db = getDb();
   db.transaction(() => {
     db.prepare(
       `INSERT INTO orders
-        (id, created_at, customer_name, customer_phone, city, address, fulfillment, payment, notes, coupon_code, discount, subtotal, total, status)
+        (id, created_at, customer_name, customer_phone, city, address, fulfillment, payment, notes, coupon_code, discount, subtotal, total, status, customer_id)
        VALUES
-        (@id, @createdAt, @customerName, @customerPhone, @city, @address, @fulfillment, @payment, @notes, @couponCode, @discount, @subtotal, @total, @status)`,
+        (@id, @createdAt, @customerName, @customerPhone, @city, @address, @fulfillment, @payment, @notes, @couponCode, @discount, @subtotal, @total, @status, @customerId)`,
     ).run({
       id: order.id,
       createdAt: order.createdAt,
@@ -1106,6 +1106,7 @@ export function insertOrder(order: Order) {
       subtotal: order.subtotal,
       total: order.total,
       status: order.status,
+      customerId,
     });
 
     const insertItem = db.prepare(
