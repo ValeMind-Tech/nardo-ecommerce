@@ -18,6 +18,7 @@ import { CATEGORIES } from "../data/categories.ts";
 import { PROMOS } from "../data/promos.ts";
 import { CAMPAIGNS } from "../data/campaigns.ts";
 import { REELS } from "../data/videos.ts";
+import { CUSTOMER_SCHEMA_SQL, ORDERS_CUSTOMER_COLUMN_SQL, ORDERS_CUSTOMER_INDEX_SQL } from "./customer-schema.ts";
 import { STORE } from "../data/store.ts";
 import { OPENING_HOURS } from "./hours.ts";
 
@@ -341,6 +342,13 @@ function migrate(db: Database.Database) {
   if (!orderColumns.some((column) => column.name === "address")) {
     db.exec("ALTER TABLE orders ADD COLUMN address TEXT NOT NULL DEFAULT ''");
   }
+
+  // Área do cliente: tabelas novas e a coluna orders.customer_id (nula para convidados). Só acrescenta.
+  db.exec(CUSTOMER_SCHEMA_SQL);
+  if (!orderColumns.some((column) => column.name === "customer_id")) {
+    db.exec(ORDERS_CUSTOMER_COLUMN_SQL);
+  }
+  db.exec(ORDERS_CUSTOMER_INDEX_SQL);
 
   // Bancos criados antes das subcategorias ganham a coluna de categoria pai sem perder dados.
   const categoryColumns = db.prepare("PRAGMA table_info(categories)").all() as Array<{ name: string }>;
