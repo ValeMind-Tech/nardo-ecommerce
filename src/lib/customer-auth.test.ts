@@ -295,7 +295,7 @@ describe("trocar a senha logado", () => {
     const s = await login("trocaforca@exemplo.test");
     assert.ok(s.ok);
     if (!s.ok) return;
-    // 5 falhas são livres; a 6ª já impõe espera, e nela nem a senha certa é conferida.
+    // 5 falhas sÃ£o livres; a 6Âª jÃ¡ impÃµe espera, e nela nem a senha certa Ã© conferida.
     for (let i = 0; i < 6; i++) assert.equal(await auth.changeCustomerPassword(s.customer.id, `errada-${i}-aaaaa`, "nova-senha-456", s.token, T0), "wrong");
     assert.equal(await auth.changeCustomerPassword(s.customer.id, PASSWORD, "nova-senha-456", s.token, T0 + 1), "blocked");
     assert.equal(await auth.changeCustomerPassword(s.customer.id, PASSWORD, "nova-senha-456", s.token, T0 + 11_000), "ok");

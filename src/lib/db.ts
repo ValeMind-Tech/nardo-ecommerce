@@ -343,7 +343,7 @@ function migrate(db: Database.Database) {
     db.exec("ALTER TABLE orders ADD COLUMN address TEXT NOT NULL DEFAULT ''");
   }
 
-  // Área do cliente: tabelas novas e a coluna orders.customer_id (nula para convidados). Só acrescenta.
+  // Ãrea do cliente: tabelas novas e a coluna orders.customer_id (nula para convidados). SÃ³ acrescenta.
   db.exec(CUSTOMER_SCHEMA_SQL);
   if (!orderColumns.some((column) => column.name === "customer_id")) {
     db.exec(ORDERS_CUSTOMER_COLUMN_SQL);
