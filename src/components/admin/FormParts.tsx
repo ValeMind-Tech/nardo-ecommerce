@@ -37,14 +37,30 @@ export function FormMessage({ state }: { state: ActionState }) {
   );
 }
 
-export function DeleteButton({ label = "Excluir", className = "" }: { label?: string; className?: string }) {
+export function DeleteButton({
+  label = "Excluir",
+  className = "",
+  disabled = false,
+  title,
+}: {
+  label?: string;
+  className?: string;
+  disabled?: boolean;
+  title?: string;
+}) {
   return (
     <button
       type="submit"
+      disabled={disabled}
+      title={title}
       onClick={(event) => {
+        if (disabled) {
+          event.preventDefault();
+          return;
+        }
         if (!window.confirm("Tem certeza? Essa ação não pode ser desfeita.")) event.preventDefault();
       }}
-      className={`inline-flex min-h-9 items-center rounded-[10px] px-2.5 text-[13px] font-semibold text-brick-600 transition-colors hover:bg-brick-50 ${className}`}
+      className={`inline-flex min-h-9 items-center rounded-[10px] px-2.5 text-[13px] font-semibold text-brick-600 transition-colors enabled:hover:bg-brick-50 disabled:cursor-not-allowed disabled:text-mk-soft disabled:opacity-70 ${className}`}
     >
       {label}
     </button>

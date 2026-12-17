@@ -132,9 +132,18 @@ export function hoursLabels(hours: OpeningHours[]) {
 
 function categoryImages(categories: Category[], products: Product[]): Record<string, string | null> {
   const used = new Set<string>();
+  const parentBySlug = new Map(categories.map((category) => [category.slug, category.parentSlug]));
+  const belongs = (productCategory: string, categorySlug: string) => {
+    let current: string | undefined = productCategory;
+    for (let depth = 0; current && depth < 4; depth++) {
+      if (current === categorySlug) return true;
+      current = parentBySlug.get(current);
+    }
+    return false;
+  };
   return Object.fromEntries(
     categories.map((category) => {
-      const list = products.filter((product) => product.categorySlug === category.slug);
+      const list = products.filter((product) => belongs(product.categorySlug, category.slug));
       const pick = list.find((product) => !used.has(product.image)) ?? list[0];
       if (pick) used.add(pick.image);
       return [category.slug, pick?.image ?? null];
@@ -213,7 +222,8 @@ function migrate(db: Database.Database) {
       short_name TEXT NOT NULL,
       description TEXT NOT NULL,
       icon TEXT NOT NULL,
-      sort_order INTEGER NOT NULL DEFAULT 0
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      parent_slug TEXT REFERENCES categories(slug) ON DELETE RESTRICT
     );
     CREATE TABLE IF NOT EXISTS products (
       id TEXT PRIMARY KEY,
@@ -309,6 +319,12 @@ function migrate(db: Database.Database) {
   const orderColumns = db.prepare("PRAGMA table_info(orders)").all() as Array<{ name: string }>;
   if (!orderColumns.some((column) => column.name === "address")) {
     db.exec("ALTER TABLE orders ADD COLUMN address TEXT NOT NULL DEFAULT ''");
+  }
+
+  // Bancos criados antes das subcategorias ganham a coluna de categoria pai sem perder dados.
+  const categoryColumns = db.prepare("PRAGMA table_info(categories)").all() as Array<{ name: string }>;
+  if (!categoryColumns.some((column) => column.name === "parent_slug")) {
+    db.exec("ALTER TABLE categories ADD COLUMN parent_slug TEXT REFERENCES categories(slug) ON DELETE RESTRICT");
   }
 }
 
@@ -439,6 +455,7 @@ type CategoryRow = {
   description: string;
   icon: string;
   sort_order: number;
+  parent_slug: string | null;
 };
 
 type PromoRow = {
@@ -509,6 +526,7 @@ function toCategory(row: CategoryRow): Category {
     shortName: row.short_name,
     description: row.description,
     icon: row.icon as Category["icon"],
+    ...(row.parent_slug ? { parentSlug: row.parent_slug } : {}),
   };
 }
 
@@ -567,7 +585,23 @@ export function productSlugExists(slug: string, exceptId?: string): boolean {
 
 export function listCategories(): Category[] {
   const rows = getDb().prepare("SELECT * FROM categories ORDER BY sort_order, name COLLATE NOCASE").all() as CategoryRow[];
-  return rows.map(toCategory);
+  const all = rows.map(toCategory);
+  const roots = all.filter((category) => !category.parentSlug || !all.some((parent) => parent.slug === category.parentSlug));
+  const ordered: Category[] = [];
+  const seen = new Set<string>();
+  for (const root of roots) {
+    if (seen.has(root.slug)) continue;
+    seen.add(root.slug);
+    ordered.push(root);
+    for (const child of all) {
+      if (child.parentSlug === root.slug && !seen.has(child.slug)) {
+        seen.add(child.slug);
+        ordered.push(child);
+      }
+    }
+  }
+  for (const category of all) if (!seen.has(category.slug)) ordered.push(category);
+  return ordered;
 }
 
 export function findCategoryBySlug(slug: string): Category | undefined {
@@ -747,23 +781,28 @@ export function deleteProduct(id: string) {
 }
 
 /**
- * Troca o produto de posição na vitrine. A lista é normalizada antes da troca,
- * então funciona mesmo com ordens repetidas vindas do seed.
+ * Grava a ordem de prioridade dos produtos na ordem recebida.
+ * Ids desconhecidos são ignorados e produtos que não vieram na lista ficam no fim, na ordem atual.
  */
-export function moveProduct(id: string, direction: "up" | "down") {
+export function reorderProducts(ids: readonly string[]) {
   const db = getDb();
   const rows = db
     .prepare("SELECT id FROM products ORDER BY sort_order, name COLLATE NOCASE")
     .all() as Array<{ id: string }>;
-  const index = rows.findIndex((row) => row.id === id);
-  const target = direction === "up" ? index - 1 : index + 1;
-  if (index < 0 || target < 0 || target >= rows.length) return;
+  const known = new Set(rows.map((row) => row.id));
+  const ordered: string[] = [];
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (known.has(id) && !seen.has(id)) {
+      seen.add(id);
+      ordered.push(id);
+    }
+  }
+  for (const row of rows) if (!seen.has(row.id)) ordered.push(row.id);
 
   db.transaction(() => {
     const update = db.prepare("UPDATE products SET sort_order = ? WHERE id = ?");
-    rows.forEach((row, position) => update.run(position, row.id));
-    update.run(target, rows[index].id);
-    update.run(index, rows[target].id);
+    ordered.forEach((id, index) => update.run(index, id));
   })();
 }
 
@@ -771,26 +810,36 @@ export function insertCategory(category: Category) {
   const db = getDb();
   const order = (db.prepare("SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM categories").get() as { next: number }).next;
   db.prepare(
-    `INSERT INTO categories (slug, name, short_name, description, icon, sort_order)
-     VALUES (@slug, @name, @shortName, @description, @icon, @sortOrder)`,
-  ).run({ ...category, sortOrder: order });
+    `INSERT INTO categories (slug, name, short_name, description, icon, sort_order, parent_slug)
+     VALUES (@slug, @name, @shortName, @description, @icon, @sortOrder, @parentSlug)`,
+  ).run({ ...category, parentSlug: category.parentSlug ?? null, sortOrder: order });
 }
 
 export function updateCategory(slug: string, category: Category) {
   getDb()
     .prepare(
-      `UPDATE categories SET name = @name, short_name = @shortName, description = @description, icon = @icon WHERE slug = @oldSlug`,
+      `UPDATE categories SET name = @name, short_name = @shortName, description = @description, icon = @icon, parent_slug = @parentSlug WHERE slug = @oldSlug`,
     )
-    .run({ ...category, oldSlug: slug });
+    .run({ ...category, parentSlug: category.parentSlug ?? null, oldSlug: slug });
 }
 
 export function deleteCategory(slug: string) {
-  getDb().prepare("DELETE FROM categories WHERE slug = ?").run(slug);
+  const db = getDb();
+  const hasChildren = db.prepare("SELECT 1 FROM categories WHERE parent_slug = ? LIMIT 1").get(slug);
+  if (hasChildren) throw new Error("CATEGORY_HAS_CHILDREN");
+  const hasProducts = db.prepare("SELECT 1 FROM products WHERE category_slug = ? LIMIT 1").get(slug);
+  if (hasProducts) throw new Error("CATEGORY_HAS_PRODUCTS");
+  db.prepare("DELETE FROM categories WHERE slug = ?").run(slug);
 }
 
 export function renameCategorySlug(oldSlug: string, newSlug: string) {
-  getDb().prepare("UPDATE categories SET slug = ? WHERE slug = ?").run(newSlug, oldSlug);
-  getDb().prepare("UPDATE products SET category_slug = ? WHERE category_slug = ?").run(newSlug, oldSlug);
+  const db = getDb();
+  db.transaction(() => {
+    db.pragma("defer_foreign_keys = ON");
+    db.prepare("UPDATE categories SET slug = ? WHERE slug = ?").run(newSlug, oldSlug);
+    db.prepare("UPDATE categories SET parent_slug = ? WHERE parent_slug = ?").run(newSlug, oldSlug);
+    db.prepare("UPDATE products SET category_slug = ? WHERE category_slug = ?").run(newSlug, oldSlug);
+  })();
 }
 
 export function upsertPromo(promo: Promo, active = true) {

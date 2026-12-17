@@ -113,7 +113,13 @@ export function ProductFilters({
         {select(
           "categoria",
           categoria,
-          [{ value: "", label: "Todas as categorias" }, ...categories.map((category) => ({ value: category.slug, label: category.name }))],
+          [
+            { value: "", label: "Todas as categorias" },
+            ...categories.map((category) => ({
+              value: category.slug,
+              label: category.parentSlug ? `— ${category.name}` : category.name,
+            })),
+          ],
           "Categoria",
         )}
         {select("status", status, STATUS, "Situação")}

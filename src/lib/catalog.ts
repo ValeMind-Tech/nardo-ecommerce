@@ -43,7 +43,36 @@ export const BADGE_PARAM: Record<string, ProductBadge> = {
 };
 
 export function categoryNames(categories: readonly Category[]): Record<string, string> {
-  return Object.fromEntries(categories.map((category) => [category.slug, category.name]));
+  const bySlug = new Map(categories.map((category) => [category.slug, category]));
+  return Object.fromEntries(
+    categories.map((category) => {
+      const parent = category.parentSlug ? bySlug.get(category.parentSlug) : undefined;
+      return [category.slug, parent ? `${parent.name} ${category.name}` : category.name];
+    }),
+  );
+}
+
+export function rootCategories(categories: readonly Category[]): Category[] {
+  return categories.filter((category) => !category.parentSlug);
+}
+
+export function childCategories(categories: readonly Category[], parentSlug: string): Category[] {
+  return categories.filter((category) => category.parentSlug === parentSlug);
+}
+
+/** Slugs que o filtro de uma categoria abrange: ela mesma e suas subcategorias diretas. */
+export function categoryScope(categories: readonly Category[], slug: string): Set<string> {
+  const scope = new Set<string>([slug]);
+  for (const category of categories) {
+    if (category.parentSlug === slug) scope.add(category.slug);
+  }
+  return scope;
+}
+
+/** Um produto pertence à categoria principal quando está nela ou em uma subcategoria dela. */
+export function inCategory(categories: readonly Category[], productCategorySlug: string, filterSlug: string): boolean {
+  if (productCategorySlug === filterSlug) return true;
+  return categories.some((category) => category.slug === productCategorySlug && category.parentSlug === filterSlug);
 }
 
 export function filterProducts(
@@ -55,7 +84,7 @@ export function filterProducts(
   const names = categoryNames(categories);
   const list = products.filter(
     (product) =>
-      (!params.categoria || product.categorySlug === params.categoria) &&
+      (!params.categoria || inCategory(categories, product.categorySlug, params.categoria)) &&
       (!params.badge || product.badge === params.badge) &&
       (!params.ate || product.price <= params.ate) &&
       (!query || textMatch(product, query, names[product.categorySlug]) > 0),

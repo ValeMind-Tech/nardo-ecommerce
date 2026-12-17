@@ -9,7 +9,7 @@ import { InlineVideo, PreviewChip } from "@/components/video/InlineVideo";
 import { useCatalog } from "@/components/catalog/CatalogProvider";
 import type { Product, ProductVideo } from "@/lib/catalog-types";
 import { responsiveImage, thumbOf, withBasePath } from "@/lib/assets";
-import { formatBRL } from "@/lib/catalog";
+import { formatBRL, inCategory } from "@/lib/catalog";
 
 interface Entry {
   video: ProductVideo;
@@ -107,9 +107,12 @@ export function VideoExplore({ category = "" }: { category?: string }) {
       }),
     [feedVideos, productById],
   );
-  const categories = allCategories.filter((c) => entries.some((e) => e.product.categorySlug === c.slug));
-  const active = categories.some((c) => c.slug === category) ? category : "";
-  const shown = active ? entries.filter((e) => e.product.categorySlug === active) : entries;
+  const roots = allCategories.filter((c) => !c.parentSlug);
+  const categories = roots.filter((c) => entries.some((e) => inCategory(allCategories, e.product.categorySlug, c.slug)));
+  const selected = allCategories.find((c) => c.slug === category);
+  const activeRoot = selected ? (selected.parentSlug ?? selected.slug) : "";
+  const active = categories.some((c) => c.slug === activeRoot) ? activeRoot : "";
+  const shown = active ? entries.filter((e) => inCategory(allCategories, e.product.categorySlug, active)) : entries;
   const [featured, ...rest] = shown;
 
   const pick = (slug: string) => router.replace(slug ? `/videos?c=${slug}` : "/videos", { scroll: false });

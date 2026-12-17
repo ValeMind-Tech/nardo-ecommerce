@@ -38,6 +38,8 @@ export interface Category {
   shortName: string;
   description: string;
   icon: CategoryIconKey;
+  /** Categoria principal à qual esta subcategoria pertence (vazio nas categorias principais). */
+  parentSlug?: string;
 }
 
 export type Promo = { code: string; label: string; minSubtotal?: number } & (

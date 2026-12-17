@@ -44,6 +44,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
   const [draft, setDraft] = useState<string | null>(null);
 
   const category = categoryBySlug(product.categorySlug);
+  const parentCategory = category?.parentSlug ? categoryBySlug(category.parentSlug) : undefined;
   const isSaved = saved.includes(product.id);
   const lineTotal = product.price * quantity;
   const projected = (hydrated ? subtotal : 0) + lineTotal;
@@ -80,7 +81,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
                 <span className="font-semibold text-mk-ink">Novidade</span>
               ) : null}
               <span>
-                {category ? `${category.name} · ` : ""}SKU {product.sku}
+                {category ? `${parentCategory ? `${parentCategory.name} · ` : ""}${category.name} · ` : ""}SKU {product.sku}
               </span>
             </p>
             <div className="mt-1.5 flex items-start gap-2">

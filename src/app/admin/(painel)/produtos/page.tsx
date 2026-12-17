@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Pencil, Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { ProductFilters } from "@/components/admin/ProductFilters";
+import { ProductOrderList } from "@/components/admin/ProductOrderList";
 import { DeleteButton, SuccessBanner } from "@/components/admin/FormParts";
-import { deleteProductAction, duplicateProductAction, moveProductAction } from "@/app/admin/actions";
+import { deleteProductAction, duplicateProductAction } from "@/app/admin/actions";
 import { listCategories, listProducts } from "@/lib/db";
 import { formatBRL } from "@/lib/catalog";
 import { discountPct } from "@/lib/recommend";
@@ -36,15 +37,19 @@ export default async function AdminProductsPage({
   const ordenar = params.ordenar && SORTS.has(params.ordenar) ? params.ordenar : "ordem";
 
   const categories = listCategories();
+  const categoryBySlug = new Map(categories.map((category) => [category.slug, category]));
   const categoryName = new Map(categories.map((category) => [category.slug, category.name]));
   const all = listProducts();
 
   const needle = q.toLowerCase();
   const filtered = all.filter((product) => {
     const category = categoryName.get(product.categorySlug) ?? "";
+    const parent = categoryBySlug.get(product.categorySlug)?.parentSlug;
+    const parentName = parent ? categoryName.get(parent) ?? "" : "";
     const matchesText =
-      !needle || [product.name, product.sku, category].some((value) => value.toLowerCase().includes(needle));
-    const matchesCategory = !categoria || product.categorySlug === categoria;
+      !needle || [product.name, product.sku, category, parentName].some((value) => value.toLowerCase().includes(needle));
+    const matchesCategory =
+      !categoria || product.categorySlug === categoria || parent === categoria;
     const matchesStatus = status === "publicado" ? product.inStock : status === "oculto" ? !product.inStock : true;
     const matchesBadge = selo === "sem" ? !product.badge : selo ? product.badge === selo : true;
     const matchesOffer = ofertas === "1" ? (product.compareAtPrice ?? 0) > product.price : true;
@@ -103,14 +108,23 @@ export default async function AdminProductsPage({
       />
 
       {canReorder ? (
-        <p className="mt-2 px-1 text-[12px] text-mk-soft">
-          Use as setas para mudar a ordem do catálogo. Para uma visão maior, abra{" "}
+        <p className="mt-2 px-1 text-[12px] leading-5 text-mk-soft">
+          Arraste os blocos pela alça (ou use as setas) para definir a ordem de prioridade. A ordem vale para o catálogo, a
+          vitrine e as prateleiras. Para uma visão mais enxuta, abra{" "}
           <Link href="/admin/vitrine" className="font-semibold text-cobalt-700 hover:underline">
             Vitrine
           </Link>
           .
         </p>
-      ) : null}
+      ) : (
+        <p className="mt-2 px-1 text-[12px] leading-5 text-mk-soft">
+          A reordenação por blocos fica disponível sem filtros e com a ordenação{" "}
+          <Link href="/admin/produtos" className="font-semibold text-cobalt-700 hover:underline">
+            Ordem da vitrine
+          </Link>
+          .
+        </p>
+      )}
 
       {products.length === 0 ? (
         <div className="mt-4 rounded-[18px] border border-dashed border-mk-line bg-white px-6 py-14 text-center">
@@ -127,9 +141,15 @@ export default async function AdminProductsPage({
             </Link>
           ) : null}
         </div>
+      ) : canReorder ? (
+        <ProductOrderList
+          key={products.map((product) => product.id).join("-")}
+          products={products}
+          categoryNames={Object.fromEntries(categoryName)}
+        />
       ) : (
         <ul className="mt-4 flex flex-col gap-3">
-          {products.map((product, index) => (
+          {products.map((product) => (
             <li
               key={product.id}
               className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-4 rounded-[18px] border border-mk-line bg-white p-3 sm:grid-cols-[64px_minmax(0,1fr)_150px_120px_auto] sm:gap-5 sm:p-4"
@@ -163,34 +183,6 @@ export default async function AdminProductsPage({
               <p className="hidden text-[14px] font-semibold tabular-nums text-mk-ink sm:block">{formatBRL(product.price)}</p>
               <p className="hidden text-[13px] text-mk-soft sm:block">{product.inStock ? "Publicado" : "Oculto"}</p>
               <div className="col-span-2 flex flex-wrap items-center justify-end gap-1 border-t border-mk-line pt-2 sm:col-span-1 sm:border-0 sm:pt-0">
-                {canReorder ? (
-                  <span className="mr-1 flex items-center">
-                    <form action={moveProductAction}>
-                      <input type="hidden" name="id" value={product.id} />
-                      <input type="hidden" name="direction" value="up" />
-                      <button
-                        type="submit"
-                        disabled={index === 0}
-                        aria-label={`Subir ${product.name}`}
-                        className="flex h-9 w-9 items-center justify-center rounded-[8px] text-mk-soft transition-colors hover:bg-[#f2f5fb] hover:text-mk-ink disabled:pointer-events-none disabled:opacity-30"
-                      >
-                        <ArrowUp className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </form>
-                    <form action={moveProductAction}>
-                      <input type="hidden" name="id" value={product.id} />
-                      <input type="hidden" name="direction" value="down" />
-                      <button
-                        type="submit"
-                        disabled={index === products.length - 1}
-                        aria-label={`Descer ${product.name}`}
-                        className="flex h-9 w-9 items-center justify-center rounded-[8px] text-mk-soft transition-colors hover:bg-[#f2f5fb] hover:text-mk-ink disabled:pointer-events-none disabled:opacity-30"
-                      >
-                        <ArrowDown className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </form>
-                  </span>
-                ) : null}
                 <Link
                   href={`/admin/produtos/${product.id}`}
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-semibold text-cobalt-700 hover:bg-cobalt-50"

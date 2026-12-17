@@ -19,13 +19,16 @@ export function CatalogExplorer() {
   const state = useMemo(() => readCatalogState(params), [params]);
   const results = useMemo(() => catalogResults(state, products, categories), [state, products, categories]);
   const category = categoryBySlug(state.category);
+  const parentCategory = category?.parentSlug ? categoryBySlug(category.parentSlug) : undefined;
 
   const go = (patch: CatalogPatch) => router.replace(catalogHref(params, patch), { scroll: false });
 
   const price = priceLabel(state.min, state.max);
   const chips: Array<{ label: string; clear: CatalogPatch }> = [
     ...(state.q ? [{ label: `"${state.q}"`, clear: { q: "" } }] : []),
-    ...(category ? [{ label: category.name, clear: { categoria: "" } }] : []),
+    ...(category
+      ? [{ label: parentCategory ? `${parentCategory.name} · ${category.name}` : category.name, clear: { categoria: "" } }]
+      : []),
     ...(state.badge ? [{ label: BADGE_LABEL[state.badge], clear: { badge: "" } }] : []),
     ...(price ? [{ label: price, clear: { de: "", ate: "" } }] : []),
   ];
@@ -118,6 +121,18 @@ export function CatalogExplorer() {
                   <span aria-current="page">Catálogo</span>
                 )}
               </li>
+              {parentCategory ? (
+                <>
+                  <li aria-hidden="true">
+                    <ChevronRight className="h-3 w-3" />
+                  </li>
+                  <li>
+                    <Link href={`/catalogo?categoria=${parentCategory.slug}`} className="text-cobalt-700 hover:underline">
+                      {parentCategory.name}
+                    </Link>
+                  </li>
+                </>
+              ) : null}
               {category ? (
                 <>
                   <li aria-hidden="true">

@@ -9,7 +9,8 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     serverActions: {
-      bodySizeLimit: "64mb",
+      // Vídeo de até 64 MB + capa de até 15 MB + campos do formulário.
+      bodySizeLimit: "96mb",
     },
   },
 };

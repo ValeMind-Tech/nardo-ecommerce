@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import type { Category, Product, ProductBadge } from "@/lib/catalog-types";
-import { BADGE_PARAM, filterProducts, formatBRL } from "@/lib/catalog";
+import { BADGE_PARAM, filterProducts, formatBRL, inCategory } from "@/lib/catalog";
 import { useCatalog } from "@/components/catalog/CatalogProvider";
 import { parseSort, type SortOption } from "@/lib/recommend";
 
@@ -85,7 +85,7 @@ function facetCounts(s: CatalogState, products: readonly Product[], categories: 
 
   const count = <T,>(list: Product[], pick: (p: Product) => T, value: T) => list.filter((p) => pick(p) === value).length;
   return {
-    category: (slug: string) => count(byCategory, (p) => p.categorySlug, slug),
+    category: (slug: string) => byCategory.filter((p) => inCategory(categories, p.categorySlug, slug)).length,
     badge: (badge: ProductBadge) => count(byBadge, (p) => p.badge, badge),
     price: (min?: number, max?: number) => byPrice.filter((p) => (!min || p.price >= min) && (!max || p.price <= max)).length,
   };
@@ -107,7 +107,8 @@ export function CatalogFilters({
   const shown = <T,>(items: T[], active: (t: T) => boolean, n: (t: T) => number) =>
     items.map((t) => ({ t, active: active(t), n: n(t) })).filter((o) => o.n > 0 || o.active);
 
-  const departments = shown([...categories], (c) => state.category === c.slug, (c) => counts.category(c.slug));
+  const roots = categories.filter((category) => !category.parentSlug);
+  const departments = shown([...roots], (c) => state.category === c.slug, (c) => counts.category(c.slug));
   const prices = shown([...PRICE_BUCKETS], (b) => state.min === b.min && state.max === b.max, (b) => counts.price(b.min, b.max));
   const badges = shown([...BADGE_OPTIONS], (o) => state.badgeKey === o.key, (o) => counts.badge(o.badge));
 
@@ -115,11 +116,36 @@ export function CatalogFilters({
     <div className="flex flex-col gap-6">
       {departments.length ? (
         <FilterGroup title="Departamentos">
-          {departments.map(({ t: cat, active, n }) => (
-            <FilterLink key={cat.slug} href={catalogHref(params, { categoria: active ? "" : cat.slug })} active={active} count={n} className={row}>
-              {cat.name}
-            </FilterLink>
-          ))}
+          {departments.map(({ t: cat, active, n }) => {
+            const children = categories
+              .filter((category) => category.parentSlug === cat.slug)
+              .map((category) => ({ t: category, active: state.category === category.slug, n: counts.category(category.slug) }))
+              .filter((child) => child.n > 0 || child.active);
+            return (
+              <Fragment key={cat.slug}>
+                <FilterLink href={catalogHref(params, { categoria: active ? "" : cat.slug })} active={active} count={n} className={row}>
+                  {cat.name}
+                </FilterLink>
+                {children.length ? (
+                  <li>
+                    <ul className="mb-1 ml-2 border-l border-mk-line pl-1.5">
+                      {children.map(({ t: child, active: childActive, n: childCount }) => (
+                        <FilterLink
+                          key={child.slug}
+                          href={catalogHref(params, { categoria: childActive ? "" : child.slug })}
+                          active={childActive}
+                          count={childCount}
+                          className={row}
+                        >
+                          {child.name}
+                        </FilterLink>
+                      ))}
+                    </ul>
+                  </li>
+                ) : null}
+              </Fragment>
+            );
+          })}
         </FilterGroup>
       ) : null}
 

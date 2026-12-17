@@ -21,8 +21,10 @@ const ORDER = [
 
 const heading = "text-[14px] font-semibold text-mk-ink";
 const link = "inline-flex min-h-11 items-center lg:min-h-8 text-[13px] text-mk-soft hover:text-cobalt-700 hover:underline";
+const childLink = "inline-flex min-h-10 items-center lg:min-h-7 text-[12px] text-mk-soft hover:text-cobalt-700 hover:underline";
 
 export function Footer({ store, categories }: { store: StoreInfo; categories: Category[] }) {
+  const roots = categories.filter((category) => !category.parentSlug);
   return (
     <footer className="border-t border-mk-line bg-white text-mk-ink">
       <div className={`${SHELL} grid grid-cols-2 gap-x-6 gap-y-8 py-10 sm:grid-cols-4 lg:py-12`}>
@@ -42,13 +44,27 @@ export function Footer({ store, categories }: { store: StoreInfo; categories: Ca
         <nav aria-label="Departamentos">
           <h2 className={heading}>Departamentos</h2>
           <ul className="mt-2">
-            {categories.map((c) => (
-              <li key={c.slug}>
-                <Link href={`/catalogo?categoria=${c.slug}`} className={link}>
-                  {c.name}
-                </Link>
-              </li>
-            ))}
+            {roots.map((c) => {
+              const children = categories.filter((category) => category.parentSlug === c.slug);
+              return (
+                <li key={c.slug}>
+                  <Link href={`/catalogo?categoria=${c.slug}`} className={link}>
+                    {c.name}
+                  </Link>
+                  {children.length > 0 ? (
+                    <ul className="ml-3 border-l border-mk-line pl-2">
+                      {children.map((child) => (
+                        <li key={child.slug}>
+                          <Link href={`/catalogo?categoria=${child.slug}`} className={childLink}>
+                            {child.name}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         </nav>
 

@@ -10,10 +10,13 @@ import { useCart } from "@/components/cart/CartProvider";
 export function VideoShelf({ ids }: { ids?: string[] }) {
   const track = useRef<HTMLUListElement>(null);
   const [paused, setPaused] = useState(false);
+  const [liveId, setLiveId] = useState<string | null>(null);
   const { isOpen } = useCart();
   const { feedVideos, productById, videosForProduct } = useCatalog();
   const feed = feedVideos();
   const videos = ids ? ids.flatMap(id => videosForProduct(id).slice(0, 1)) : [...feed].sort((a, b) => Number(b.productId === "nv-008") - Number(a.productId === "nv-008"));
+  // Na home (sem `ids`) o vídeo não toca sozinho: só com o ponteiro ou o foco em cima do card.
+  const hoverPlay = !ids;
 
   function scroll(dir: number) {
     const el = track.current!;
@@ -26,21 +29,49 @@ export function VideoShelf({ ids }: { ids?: string[] }) {
     });
   }
 
+  const pauseLabel = ids
+    ? paused ? "Reproduzir vídeos" : "Pausar vídeos"
+    : paused ? "Ativar vídeo ao passar o mouse" : "Pausar vídeo ao passar o mouse";
+
   return (
     <section className={`mare-shelf ${ids ? "mini" : "full"}`} aria-label={ids ? "Na vitrine" : "Vitrine em vídeo"}>
       <div className="mare-controls">
         <h2 className="font-display"><Link href="/videos">{ids ? "Na vitrine" : "Vitrine em vídeo"}</Link></h2>
-        <button aria-label={paused ? "Reproduzir vídeos" : "Pausar vídeos"} onClick={() => setPaused(!paused)}>{paused ? <Play /> : <Pause />}</button>
+        <button aria-label={pauseLabel} title={pauseLabel} onClick={() => setPaused(!paused)}>{paused ? <Play /> : <Pause />}</button>
         <button aria-label="Vídeo anterior" onClick={() => scroll(-1)}><ArrowLeft /></button>
         <button aria-label="Próximo vídeo" onClick={() => scroll(1)}><ArrowRight /></button>
       </div>
       <ul ref={track} className="nv-shelf-track">
         {videos.map(video => {
           const product = productById(video.productId);
-          return product && <li key={video.id}><ShoppableVideo product={product} video={video} gate={!paused && !isOpen} /></li>;
+          if (!product) return null;
+          const active = !hoverPlay || liveId === video.id;
+          return (
+            <li
+              key={video.id}
+              data-live={hoverPlay && liveId === video.id ? "true" : undefined}
+              onPointerEnter={hoverPlay ? (event) => { if (event.pointerType !== "touch") setLiveId(video.id); } : undefined}
+              onPointerLeave={hoverPlay ? () => setLiveId((current) => (current === video.id ? null : current)) : undefined}
+              onFocusCapture={hoverPlay ? () => setLiveId(video.id) : undefined}
+              onBlurCapture={hoverPlay ? (event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setLiveId((current) => (current === video.id ? null : current));
+                }
+              } : undefined}
+            >
+              <ShoppableVideo product={product} video={video} gate={active && !paused && !isOpen} />
+            </li>
+          );
         })}
       </ul>
-      {!ids && <div className="mt-3 flex items-center justify-between gap-4 text-sm"><p>Prévias feitas com as fotos dos produtos.</p><Link className="shrink-0 font-bold underline" href="/videos">Ver todos</Link></div>}
+      {!ids && (
+        <div className="mt-3 flex items-center justify-between gap-4 text-sm">
+          <p>Passe o mouse sobre um card para ver a prévia tocar. Imagens feitas com as fotos dos produtos.</p>
+          <Link className="shrink-0 font-bold underline" href="/videos">
+            Ver todos
+          </Link>
+        </div>
+      )}
     </section>
   );
 }

@@ -158,6 +158,10 @@ body:has(.delivery-dialog[open]) { overflow: hidden }
   line-height: 1.25;
   transition: background-color .16s;
 }
+#menu-categorias .menu-group { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0 }
+#menu-categorias .menu-sub { display: flex; flex-direction: column; gap: 2px; margin-left: 14px; padding-left: 8px; border-left: 1px solid var(--color-mk-line) }
+#menu-categorias .menu-sub a { gap: 0; padding: 5px 8px; border-radius: 10px; font-size: .82rem; font-weight: 550; color: var(--color-mk-soft) }
+#menu-categorias .menu-sub a:is(:hover,:focus-visible) { color: var(--color-mk-ink) }
 #menu-categorias img { flex: none; border-radius: 13px; object-fit: cover }
 #menu-categorias a:is(:hover,:focus-visible) { background-color: var(--color-mk-action-tint) }
 #menu-categorias > a {
@@ -291,6 +295,18 @@ body:has(.delivery-dialog[open]) { overflow: hidden }
 .premium-wide .campaign p { font-size: 1.1rem; margin: 18px 0 24px; }
 .campaign-offer a { min-height: 52px; padding-inline: 24px; }
 .mare-shelf.full { background: none; box-shadow: none; padding: 0; }
+/* Home: o vídeo só toca com o ponteiro (ou foco) em cima do card e o card cresce. */
+@media (hover: hover) {
+  .mare-shelf.full ul { padding: 14px 12px; margin: -14px -12px; scroll-padding-inline: 12px; }
+  .mare-shelf.full li { position: relative; z-index: 0; }
+  .mare-shelf.full .mare-clip { transition: transform .32s var(--ease-glaze), box-shadow .32s var(--ease-glaze); }
+  .mare-shelf.full li[data-live=true] { z-index: 2; }
+  .mare-shelf.full li[data-live=true] .mare-clip { transform: scale(1.055); box-shadow: 0 16px 36px #06153359; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mare-shelf.full .mare-clip { transition: none; }
+  .mare-shelf.full li[data-live=true] .mare-clip { transform: none; }
+}
 .full .mare-clip { aspect-ratio: 3/4; border-radius: 22px; }
 .full .mare-clip a { padding: 12px 15px 14px; background: linear-gradient(transparent 36%,#061533eb 94%); }
 .full .mare-clip strong { margin-top: 16px; }
@@ -305,10 +321,10 @@ body:has(.delivery-dialog[open]) { overflow: hidden }
 .premium-detail button { border-radius: 16px; }
 .premium-discovery li { break-inside: avoid; margin-bottom: 20px; }
 .premium-discovery li:nth-child(3n+1) > a:first-child { aspect-ratio: 9/15; }
-.premium-cart { background: linear-gradient(155deg,#f4faff,#dbe6fc); }
+.premium-cart { background: linear-gradient(155deg,#f4faff,#dbe6fc); overflow: hidden; }
 .premium-cart > div:nth-child(2) { padding: 12px; }
 .premium-cart > div:nth-child(2) > * { border-radius: 20px; overflow: hidden; }
-.premium-cart > div:first-child, .premium-cart > div:last-child { background: #ffffffc9; }
+.premium-cart > div:first-child, .premium-cart > div:last-child, .premium-cart > section:last-child { background: #ffffffc9; }
 .premium-checkout { background: #ffffffd9; box-shadow: var(--rim); }
 .premium-checkout input:not([type=radio]), .premium-checkout select { border-radius: 14px; background: white; }
 .premium-checkout h2,.premium-cart h2 { font: 700 1.28rem/1.2 var(--font-bricolage),sans-serif; letter-spacing: -.035em; }

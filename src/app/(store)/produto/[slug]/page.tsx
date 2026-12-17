@@ -40,6 +40,9 @@ export default async function ProdutoPage({
 
   const catalog = getCatalog();
   const category = catalog.categories.find((item) => item.slug === product.categorySlug);
+  const parentCategory = category?.parentSlug
+    ? catalog.categories.find((item) => item.slug === category.parentSlug)
+    : undefined;
   const related = getRelatedProducts(catalog.products, product, 10);
 
   return (
@@ -60,6 +63,18 @@ export default async function ProdutoPage({
                 Catálogo
               </Link>
             </li>
+            {parentCategory ? (
+              <>
+                <li aria-hidden="true">
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </li>
+                <li>
+                  <Link href={`/catalogo?categoria=${parentCategory.slug}`} className={crumb}>
+                    {parentCategory.name}
+                  </Link>
+                </li>
+              </>
+            ) : null}
             {category ? (
               <>
                 <li aria-hidden="true">

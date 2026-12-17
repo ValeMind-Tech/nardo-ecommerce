@@ -1,12 +1,11 @@
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Pencil, Sparkles, Star, Tag, TrendingUp } from "lucide-react";
+import { Sparkles, Star, Tag, TrendingUp } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { StorefrontForm } from "@/components/admin/StorefrontForm";
+import { ProductOrderList } from "@/components/admin/ProductOrderList";
 import { SuccessBanner } from "@/components/admin/FormParts";
-import { moveProductAction } from "@/app/admin/actions";
 import { listProducts, readStorefront } from "@/lib/db";
 import { formatBRL } from "@/lib/catalog";
-import { discountPct } from "@/lib/recommend";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +45,6 @@ export default async function AdminStorefrontPage({
   const { dealProductId } = readStorefront();
   const pinned = products.find((product) => product.id === dealProductId);
   const inStock = products.filter((product) => product.inStock);
-  const discount = (product: (typeof products)[number]) => discountPct(product);
 
   return (
     <>
@@ -76,7 +74,8 @@ export default async function AdminStorefrontPage({
               <div>
                 <h2 className="font-display text-[18px] font-bold text-mk-ink">Ordem dos produtos</h2>
                 <p className="mt-0.5 text-[13px] leading-5 text-mk-soft">
-                  A ordem vale para o catálogo e para as prateleiras. Use as setas para subir ou descer.
+                  A ordem de prioridade vale para o catálogo, a home e as prateleiras. Arraste os blocos pela alça ou use as
+                  setas.
                 </p>
               </div>
               <Link href="/catalogo" target="_blank" className="text-[13px] font-semibold text-cobalt-700 hover:underline">
@@ -84,60 +83,11 @@ export default async function AdminStorefrontPage({
               </Link>
             </div>
 
-            <ol className="mt-4 flex flex-col divide-y divide-mk-line">
-              {products.map((product, index) => (
-                <li key={product.id} className="flex items-center gap-3 py-2.5">
-                  <span className="w-6 shrink-0 text-right text-[12px] font-semibold tabular-nums text-mk-soft">{index + 1}</span>
-                  <div className="h-11 w-11 shrink-0 overflow-hidden rounded-[10px] border border-mk-line bg-[#eef3fb]">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={product.image} alt="" className="h-full w-full object-cover" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[14px] font-semibold text-mk-ink">{product.name}</p>
-                    <p className="text-[12px] text-mk-soft">
-                      {formatBRL(product.price)}
-                      {discount(product) > 0 ? ` · ${discount(product)}% off` : ""}
-                      {product.inStock ? "" : " · sob consulta"}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center">
-                    <form action={moveProductAction}>
-                      <input type="hidden" name="id" value={product.id} />
-                      <input type="hidden" name="direction" value="up" />
-                      <input type="hidden" name="origin" value="vitrine" />
-                      <button
-                        type="submit"
-                        disabled={index === 0}
-                        aria-label={`Subir ${product.name}`}
-                        className="flex h-9 w-9 items-center justify-center rounded-[8px] text-mk-soft transition-colors hover:bg-[#f2f5fb] hover:text-mk-ink disabled:pointer-events-none disabled:opacity-30"
-                      >
-                        <ArrowUp className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </form>
-                    <form action={moveProductAction}>
-                      <input type="hidden" name="id" value={product.id} />
-                      <input type="hidden" name="direction" value="down" />
-                      <input type="hidden" name="origin" value="vitrine" />
-                      <button
-                        type="submit"
-                        disabled={index === products.length - 1}
-                        aria-label={`Descer ${product.name}`}
-                        className="flex h-9 w-9 items-center justify-center rounded-[8px] text-mk-soft transition-colors hover:bg-[#f2f5fb] hover:text-mk-ink disabled:pointer-events-none disabled:opacity-30"
-                      >
-                        <ArrowDown className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </form>
-                    <Link
-                      href={`/admin/produtos/${product.id}`}
-                      aria-label={`Editar ${product.name}`}
-                      className="flex h-9 w-9 items-center justify-center rounded-[8px] text-cobalt-700 transition-colors hover:bg-cobalt-50"
-                    >
-                      <Pencil className="h-4 w-4" aria-hidden="true" />
-                    </Link>
-                  </div>
-                </li>
-              ))}
-            </ol>
+            <ProductOrderList
+              key={products.map((product) => product.id).join("-")}
+              products={products}
+              variant="compact"
+            />
           </section>
         </div>
 

@@ -9,6 +9,14 @@ const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 64 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
+const VIDEO_EXT: Record<string, string> = { mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime" };
+
+/** Alguns navegadores não preenchem o tipo MIME de .mov/.mp4; nesse caso vale a extensão. */
+function videoMime(file: File): string | null {
+  if (VIDEO_TYPES.has(file.type)) return file.type;
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  return VIDEO_EXT[ext] ?? null;
+}
 
 export function uploadDir(): string {
   return path.join(process.env.DATA_DIR ?? path.join(process.cwd(), "data"), "uploads");
@@ -42,10 +50,11 @@ export async function saveImage(file: File, folder: string, maxWidth = 1600): Pr
 export async function saveVideo(file: File, folder: string): Promise<string> {
   if (!file || !(file instanceof File) || file.size === 0) throw new Error("Escolha um vídeo.");
   if (file.size > MAX_VIDEO_BYTES) throw new Error("O vídeo passa de 64 MB. Comprima antes de enviar.");
-  if (!VIDEO_TYPES.has(file.type)) throw new Error("Use um vídeo MP4, WebM ou MOV.");
+  const mime = videoMime(file);
+  if (!mime) throw new Error("Use um vídeo MP4, WebM ou MOV.");
 
   const dir = await ensureDir(folder);
-  const extension = file.type === "video/webm" ? "webm" : file.type === "video/quicktime" ? "mov" : "mp4";
+  const extension = mime === "video/webm" ? "webm" : mime === "video/quicktime" ? "mov" : "mp4";
   const name = `${randomUUID()}.${extension}`;
   await writeFile(path.join(dir, name), Buffer.from(await file.arrayBuffer()));
   return mediaPath(folder, name);

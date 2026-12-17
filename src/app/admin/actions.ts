@@ -18,10 +18,10 @@ import {
   insertProduct,
   listCampaigns,
   listCategories,
-  moveProduct,
   nextProductId,
   productSlugExists,
   readSettings,
+  reorderProducts,
   updateAdminUserPassword,
   updateCategory,
   updateProduct,
@@ -159,6 +159,9 @@ export async function productAction(_prev: ActionState, form: FormData): Promise
     if (!parsed.success) return { error: parsed.error.issues[0].message };
     const data = parsed.data;
     if (productSlugExists(data.slug, id || undefined)) return { error: "Já existe um produto com esse endereço." };
+    if (!listCategories().some((category) => category.slug === data.categorySlug)) {
+      return { error: "Escolha uma categoria válida para o produto." };
+    }
 
     const currentImage = text(form, "currentImage");
     const imageFile = fileOf(form, "imageFile");
@@ -203,14 +206,22 @@ export async function deleteProductAction(form: FormData) {
   redirect("/admin/produtos?excluido=1");
 }
 
-export async function moveProductAction(form: FormData) {
+const reorderProductsSchema = z.array(z.string().min(1)).min(1).max(5000);
+
+/** Salva a ordem de prioridade definida pelos blocos arrastáveis do painel. */
+export async function reorderProductsAction(ids: string[]): Promise<{ ok: boolean; error?: string }> {
   await requireAdminAction();
-  const id = text(form, "id");
-  const direction = text(form, "direction") === "up" ? "up" : "down";
-  const origin = text(form, "origin") === "vitrine" ? "/admin/vitrine?ordem=1" : "/admin/produtos";
-  if (id) moveProduct(id, direction);
-  refresh();
-  redirect(origin);
+  const parsed = reorderProductsSchema.safeParse(ids);
+  if (!parsed.success || new Set(parsed.data).size !== parsed.data.length) {
+    return { ok: false, error: "Lista de ordem inválida." };
+  }
+  try {
+    reorderProducts(parsed.data);
+    refresh();
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Não foi possível salvar a ordem. Tente novamente." };
+  }
 }
 
 export async function duplicateProductAction(form: FormData) {
@@ -240,6 +251,7 @@ const categoryFields = z.object({
   shortName: z.string().min(1, "Informe o nome curto."),
   description: z.string().min(1, "Escreva a descrição."),
   icon: z.enum(["smartphone", "sparkles", "speaker", "droplets", "baby", "palette", "wrench", "cup"]),
+  parentSlug: z.string().optional(),
 });
 
 export async function categoryAction(_prev: ActionState, form: FormData): Promise<ActionState> {
@@ -247,26 +259,43 @@ export async function categoryAction(_prev: ActionState, form: FormData): Promis
   let saved = "";
   try {
     const original = text(form, "originalSlug");
+    const parentSlug = text(form, "parentSlug");
+    const categories = listCategories();
     const parsed = categoryFields.safeParse({
       slug: original || slugify(text(form, "slug") || text(form, "name")),
       name: text(form, "name"),
       shortName: text(form, "shortName"),
       description: text(form, "description"),
       icon: text(form, "icon"),
+      parentSlug: parentSlug || undefined,
     });
     if (!parsed.success) return { error: parsed.error.issues[0].message };
-    const category: Category = parsed.data;
-    if (original) {
-      if (original !== category.slug) {
-        const exists = listCategories().some((item) => item.slug === category.slug && item.slug !== original);
-        if (exists) return { error: "Já existe uma categoria com esse endereço." };
-        return { error: "O endereço de uma categoria existente não pode ser alterado. Crie outra categoria." };
-      }
-      updateCategory(original, category);
-    } else {
-      if (listCategories().some((item) => item.slug === category.slug)) return { error: "Já existe uma categoria com esse endereço." };
-      insertCategory(category);
+    const data = parsed.data;
+    if (original && data.slug !== original) {
+      return { error: "O endereço de uma categoria existente não pode ser alterado. Crie outra categoria." };
     }
+    if (!original && categories.some((item) => item.slug === data.slug)) {
+      return { error: "Já existe uma categoria com esse endereço." };
+    }
+    const category: Category = {
+      slug: data.slug,
+      name: data.name,
+      shortName: data.shortName,
+      description: data.description,
+      icon: data.icon,
+    };
+    if (data.parentSlug) {
+      const parent = categories.find((item) => item.slug === data.parentSlug);
+      if (!parent) return { error: "Escolha uma categoria principal válida como pai." };
+      if (parent.slug === data.slug) return { error: "Uma categoria não pode ser subcategoria dela mesma." };
+      if (parent.parentSlug) return { error: "Só existe um nível de subcategoria: escolha uma categoria principal." };
+      if (original && categories.some((item) => item.parentSlug === original)) {
+        return { error: "Esta categoria tem subcategorias. Exclua ou mova as subcategorias antes de transformá-la em subcategoria." };
+      }
+      category.parentSlug = parent.slug;
+    }
+    if (original) updateCategory(original, category);
+    else insertCategory(category);
     saved = category.name;
   } catch (error) {
     return fail(error);
@@ -280,8 +309,9 @@ export async function deleteCategoryAction(form: FormData) {
   const slug = text(form, "slug");
   try {
     if (slug) deleteCategory(slug);
-  } catch {
-    redirect("/admin/categorias?erro=produtos");
+  } catch (error) {
+    const reason = error instanceof Error && error.message === "CATEGORY_HAS_CHILDREN" ? "subcategorias" : "produtos";
+    redirect(`/admin/categorias?erro=${reason}`);
   }
   refresh();
   redirect("/admin/categorias?excluida=1");
@@ -407,6 +437,7 @@ export async function reelAction(_prev: ActionState, form: FormData): Promise<Ac
   try {
     const productId = text(form, "productId");
     if (!productId) return { error: "Escolha o produto do vídeo." };
+    if (!findProductById(productId)) return { error: "Escolha um produto válido para o vídeo." };
     const videoFile = fileOf(form, "videoFile");
     const posterFile = fileOf(form, "posterFile");
     const currentVideo = text(form, "currentVideo");
@@ -416,7 +447,8 @@ export async function reelAction(_prev: ActionState, form: FormData): Promise<Ac
     const src = videoFile ? await saveVideo(videoFile, "videos") : currentVideo;
     const poster = posterFile ? await saveImage(posterFile, "videos", 1080) : currentPoster;
     const id = text(form, "id") || `reel-${productId}-${Date.now().toString(36)}`;
-    const duration = Math.max(1, Math.round(number(form, "durationSec") ?? 6));
+    const rawDuration = number(form, "durationSec");
+    const duration = Math.max(1, Math.round(rawDuration && Number.isFinite(rawDuration) ? rawDuration : 6));
     upsertReel({ id, productId, src, poster, durationSec: duration, active: checked(form, "active") });
   } catch (error) {
     return fail(error);

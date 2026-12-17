@@ -83,6 +83,9 @@ export function Header() {
   const pathname = usePathname();
   const { saved } = useShopper();
   const { categories, categoryPhotos } = useCatalog();
+  const roots = categories.filter((category) => !category.parentSlug);
+  const childrenOf = (slug: string) => categories.filter((category) => category.parentSlug === slug);
+  const photoBySlug = new Map(categoryPhotos().map(({ category, image }) => [category.slug, image]));
   const [menuOpen, setMenuOpen] = useState(false);
   const [deptOpen, setDeptOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -135,18 +138,31 @@ export function Header() {
               {deptOpen ? (
                 <div id="menu-categorias">
                   <ul>
-                    {categoryPhotos().map(({ category, image }) => (
-                      <li key={category.slug}>
-                        <Link href={`/catalogo?categoria=${category.slug}`} onClick={closeDept}>
-                          {image ? (
-                            <img src={withBasePath(thumbOf(image))} alt="" width={44} height={44} />
-                          ) : (
-                            <CategoryIcon icon={category.icon} className="size-6" />
-                          )}
-                          {category.name}
-                        </Link>
-                      </li>
-                    ))}
+                    {roots.map((category) => {
+                      const image = photoBySlug.get(category.slug) ?? null;
+                      const children = childrenOf(category.slug);
+                      return (
+                        <li key={category.slug} className="menu-group">
+                          <Link href={`/catalogo?categoria=${category.slug}`} onClick={closeDept}>
+                            {image ? (
+                              <img src={withBasePath(thumbOf(image))} alt="" width={44} height={44} />
+                            ) : (
+                              <CategoryIcon icon={category.icon} className="size-6" />
+                            )}
+                            {category.name}
+                          </Link>
+                          {children.length > 0 ? (
+                            <div className="menu-sub">
+                              {children.map((child) => (
+                                <Link key={child.slug} href={`/catalogo?categoria=${child.slug}`} onClick={closeDept}>
+                                  {child.name}
+                                </Link>
+                              ))}
+                            </div>
+                          ) : null}
+                        </li>
+                      );
+                    })}
                   </ul>
                   <Link href="/catalogo" onClick={closeDept}>
                     Ver todo o catálogo <ArrowRight size={17} aria-hidden />
@@ -207,18 +223,41 @@ export function Header() {
             className="max-h-[calc(100dvh-9.5rem)] overflow-y-auto border-t border-white/10 bg-white text-mk-ink shadow-[0_6px_16px_rgb(0_0_0/0.18)]"
           >
             <ul className={`${SHELL} grid grid-cols-2 gap-x-3 py-2`}>
-              {categories.map((c) => (
-                <li key={c.slug}>
-                  <Link
-                    href={`/catalogo?categoria=${c.slug}`}
-                    onClick={() => setMenuOpen(false)}
-                    className="flex min-h-12 items-center gap-2.5 border-b border-mk-line px-1 text-[14px] transition-colors hover:text-cobalt-700"
-                  >
-                    <CategoryIcon icon={c.icon} className="h-5 w-5 shrink-0 text-cobalt-700" />
-                    {c.name}
-                  </Link>
-                </li>
-              ))}
+              {roots.map((c) => {
+                const children = childrenOf(c.slug);
+                return (
+                  <li key={c.slug}>
+                    <Link
+                      href={`/catalogo?categoria=${c.slug}`}
+                      onClick={() => setMenuOpen(false)}
+                      className={`flex min-h-12 items-center gap-2.5 px-1 text-[14px] transition-colors hover:text-cobalt-700 ${
+                        children.length ? "" : "border-b border-mk-line"
+                      }`}
+                    >
+                      <CategoryIcon icon={c.icon} className="h-5 w-5 shrink-0 text-cobalt-700" />
+                      {c.name}
+                    </Link>
+                    {children.length > 0 ? (
+                      <ul className="mb-1 border-b border-mk-line pb-1">
+                        {children.map((child) => (
+                          <li key={child.slug}>
+                            <Link
+                              href={`/catalogo?categoria=${child.slug}`}
+                              onClick={() => setMenuOpen(false)}
+                              className="flex min-h-10 items-center gap-1.5 rounded-[6px] pl-8 pr-1 text-[13px] text-mk-soft transition-colors hover:text-cobalt-700"
+                            >
+                              <span aria-hidden="true" className="text-mk-soft/60">
+                                ↳
+                              </span>
+                              {child.name}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
             <ul className={`${SHELL} flex flex-wrap gap-x-5 pb-3 text-[14px]`}>
               {[{ href: "/catalogo", label: "Todo o catálogo" }, ...NAV].map((item) => (

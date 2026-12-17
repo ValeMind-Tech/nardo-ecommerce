@@ -60,10 +60,11 @@ export function ProductForm({ product, categories }: { product?: Product; catego
                 <option value="">Escolha…</option>
                 {categories.map((category) => (
                   <option key={category.slug} value={category.slug}>
-                    {category.name}
+                    {category.parentSlug ? `— ${category.name}` : category.name}
                   </option>
                 ))}
               </select>
+              <p className={hintClass}>Subcategorias aparecem recuadas com — abaixo da categoria principal.</p>
             </div>
             <div>
               <label className={labelClass} htmlFor="unitLabel">
