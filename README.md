@@ -22,6 +22,8 @@ Sem credenciais, a loja funciona normalmente só com o pedido pelo WhatsApp. Par
 
 A URL do webhook é `https://SEU-SITE/api/payments/mercadopago/webhook` (evento **Pagamentos**). O painel em **Pagamentos** mostra o status das credenciais, testa a conexão e lista os eventos recebidos. A validação e a ativação no checkout também podem ser vistas passo a passo nessa tela.
 
+Para testar sem dinheiro real, use as credenciais do ambiente **Teste** da aplicação e a conta de teste comprador com os cartões de teste do Mercado Pago (o Checkout Pro usa sempre o `init_point` retornado pela preferência, também no teste). O Pix em ambiente de teste normalmente não conclui o pagamento; para validá-lo, ative o ambiente **Produção**, faça um Pix real de valor baixo e estorne pelo painel em **Pedidos**. Ativar produção é autoatendimento em **Credenciais → Produção → Ativar ambiente de produção** (setor, site e termos); a conta precisa estar verificada e apta a receber, seja pessoal (CPF) ou Conta Negócio.
+
 Para testar o fluxo completo localmente **sem conta no Mercado Pago**, rode `node scripts/mock-mercadopago.mjs` e suba o dev com `MERCADOPAGO_ACCESS_TOKEN=TEST-local`, `MERCADOPAGO_WEBHOOK_SECRET=segredo-local`, `MERCADOPAGO_API_BASE=http://127.0.0.1:4010` e `SITE_URL=http://localhost:3000` (o cabeçalho do script explica como simular Pix, cartão e estorno). Nunca use `MERCADOPAGO_API_BASE` em produção.
 
 ## Como rodar localmente

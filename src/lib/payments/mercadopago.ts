@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { Order, OrderItem } from "../db.ts";
-import { getMercadoPagoConfig, isMercadoPagoConfigured, mercadoPagoMode, type MercadoPagoConfig } from "./config.ts";
+import { getMercadoPagoConfig, isMercadoPagoConfigured, type MercadoPagoConfig } from "./config.ts";
 import { describeMercadoPagoMethod, mapMercadoPagoStatus, type PaymentStatus } from "./status.ts";
 
 export interface PreferenceItem {
@@ -155,10 +155,9 @@ export async function createMercadoPagoPreference(
   const data = await readJson(response);
   if (!response.ok) throw new Error(mercadoPagoError(data, response.status));
   const preference = (data ?? {}) as MercadoPagoPreference;
-  const initPoint =
-    mercadoPagoMode(config) === "test"
-      ? preference.sandbox_init_point || preference.init_point
-      : preference.init_point || preference.sandbox_init_point;
+  // O Mercado Pago descontinuou o sandbox_init_point: testes e produção usam sempre init_point
+  // (o ambiente é definido pelas credenciais, não pela URL).
+  const initPoint = preference.init_point || preference.sandbox_init_point;
   if (!preference.id || !initPoint) throw new Error("Mercado Pago não retornou o link de pagamento.");
   return { preferenceId: String(preference.id), initPoint };
 }

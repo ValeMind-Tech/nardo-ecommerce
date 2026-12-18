@@ -117,7 +117,7 @@ test("Chamadas ao Mercado Pago: preferência, Pix, cartão, busca, cancelamento,
     ],
   };
 
-  // Checkout Pro: HTTPS usa sandbox em token TEST- e envia auto_return.
+  // Checkout Pro: sempre init_point (o sandbox_init_point foi descontinuado), inclusive com token TEST-, e envia auto_return em HTTPS.
   await withFetch(
     () =>
       jsonResponse({
@@ -129,7 +129,7 @@ test("Chamadas ao Mercado Pago: preferência, Pix, cartão, busca, cancelamento,
       const result = await mp.createMercadoPagoPreference(order, "https://loja.test/", config);
       assert.deepEqual(result, {
         preferenceId: "pref-1",
-        initPoint: "https://sandbox.mercadopago.com.br/checkout/v1/redirect?pref=test",
+        initPoint: "https://www.mercadopago.com.br/checkout/v1/redirect?pref=prod",
       });
       const call = calls[0];
       assert.equal(call.url, "http://mp.test/checkout/preferences");
@@ -149,7 +149,7 @@ test("Chamadas ao Mercado Pago: preferência, Pix, cartão, busca, cancelamento,
     },
   );
 
-  // Em produção, sem sandbox, usa init_point; em HTTP local não envia auto_return.
+  // Com credenciais APP_USR também usa init_point; em HTTP local não envia auto_return.
   await withFetch(
     () =>
       jsonResponse({

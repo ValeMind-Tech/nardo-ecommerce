@@ -102,7 +102,7 @@ export default async function AdminPaymentsPage({
     ? { label: "Não configurado", style: "bg-[#eef3fb] text-mk-soft" }
     : mode === "test"
       ? { label: "Configurado — modo teste", style: "bg-gold-300/25 text-gold-800" }
-      : { label: "Configurado — produção", style: "bg-mk-deal/[0.08] text-mk-deal" };
+      : { label: "Configurado", style: "bg-mk-deal/[0.08] text-mk-deal" };
 
   const features = [
     {
@@ -323,10 +323,14 @@ export default async function AdminPaymentsPage({
         <h2 className="font-display text-[17px] font-bold text-mk-ink">Como conectar a conta do cliente</h2>
         <ol className="mt-3 flex list-decimal flex-col gap-3 pl-5 text-[13px] leading-5 text-mk-ink">
           <li>
-            No Mercado Pago, acesse <strong className="font-semibold">Seu negócio → Configurações → Credenciais</strong> (ou
-            <em> Suas integrações → sua aplicação</em>) e copie o <strong className="font-semibold">Access Token</strong> e a{" "}
-            <strong className="font-semibold">Public Key</strong>. Para receber de verdade, use as credenciais de produção; as de
-            teste começam com <code className="rounded bg-[#f7f9fe] px-1 font-mono text-[12px]">TEST-</code>.
+            No Mercado Pago Developers (<strong className="font-semibold">Suas integrações → sua aplicação → Credenciais</strong>),
+            copie o <strong className="font-semibold">Access Token</strong> e a <strong className="font-semibold">Public Key</strong>{" "}
+            do ambiente escolhido. Para testar sem movimentar dinheiro, use as credenciais do ambiente{" "}
+            <strong className="font-semibold">Teste</strong> e pague com a conta de teste comprador e os cartões de teste do
+            Mercado Pago (o token pode começar com <code className="rounded bg-[#f7f9fe] px-1 font-mono text-[12px]">TEST-</code>{" "}
+            ou <code className="rounded bg-[#f7f9fe] px-1 font-mono text-[12px]">APP_USR-</code>, conforme o produto). Para receber
+            de verdade, ative o ambiente <strong className="font-semibold">Produção</strong> (Credenciais → Produção → Ativar
+            ambiente de produção, informando setor e site) e troque as duas chaves.
           </li>
           <li>
             Adicione as variáveis ao arquivo <code className="rounded bg-[#f7f9fe] px-1 font-mono text-[12px]">/opt/nardo-ecommerce/.env</code> da

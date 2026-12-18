@@ -53,8 +53,15 @@ O deploy envia o código, monta a imagem na VPS e reinicia o app. Banco e arquiv
 O checkout aceita pagamento online quando o Access Token do Mercado Pago está no `.env` e a opção está ligada em
 **Painel → Pagamentos**. Sem as credenciais, o site continua só com o pedido pelo WhatsApp.
 
-1. No Mercado Pago, copie o **Access Token** e a **Public Key** (Suas integrações → Credenciais). Use produção para
-   receber de verdade; tokens de teste começam com `TEST-` e abrem o checkout em modo de teste.
+1. No Mercado Pago Developers, abra sua aplicação em **Suas integrações → Credenciais** e copie **Access Token** e
+   **Public Key** do ambiente escolhido (o token de teste pode começar com `TEST-` ou `APP_USR-`, conforme o produto; vale
+   o ambiente que aparece selecionado no painel).
+   - **Teste (sem dinheiro real):** credenciais do ambiente Teste, conta de teste comprador e cartões de teste. O Checkout
+     Pro e o cartão são validados assim; o Pix em teste normalmente não conclui pagamento — valide o Pix com um valor real
+     baixo em produção e estorne em **Pedidos**.
+   - **Produção (receber de verdade):** em Credenciais → Produção, clique em **Ativar ambiente de produção**, informe setor
+     e site, aceite os termos e copie as chaves. Não é uma aprovação manual do Mercado Pago, mas a conta precisa estar
+     ativa/verificada e apta a receber (conta pessoal com CPF ou Conta Negócio).
 2. Acrescente ao `/opt/nardo-ecommerce/.env` (sem espaços em volta do `=`):
 
    ```sh

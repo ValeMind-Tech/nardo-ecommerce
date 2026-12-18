@@ -30,7 +30,10 @@ export function isMercadoPagoCardConfigured(config: MercadoPagoConfig = getMerca
   return isMercadoPagoConfigured(config) && config.publicKey.length > 0;
 }
 
-/** Credenciais de teste do Mercado Pago começam com TEST-; as de produção não. */
+/**
+ * Token TEST- é sempre credencial de teste. Tokens APP_USR- podem ser da conta de produção ou de uma conta de teste
+ * (o painel do Mercado Pago emite os dois formatos), então não dá para afirmar que são de produção só pelo prefixo.
+ */
 export function mercadoPagoMode(config: MercadoPagoConfig = getMercadoPagoConfig()): "test" | "production" {
   return config.accessToken.startsWith("TEST-") ? "test" : "production";
 }
