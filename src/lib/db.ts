@@ -714,6 +714,16 @@ export function listReels(onlyActive = false): Reel[] {
   return rows.map(toReel);
 }
 
+export function findReelById(id: string): Reel | undefined {
+  const row = getDb().prepare("SELECT * FROM reels WHERE id = ?").get(id) as ReelRow | undefined;
+  return row ? toReel(row) : undefined;
+}
+
+export function isReelMediaInUse(publicPath: string): boolean {
+  if (!publicPath) return false;
+  return Boolean(getDb().prepare("SELECT 1 FROM reels WHERE src = ? OR poster = ? LIMIT 1").get(publicPath, publicPath));
+}
+
 function readSetting<T>(key: string, fallback: T): T {
   const row = getDb().prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
   if (!row) return fallback;

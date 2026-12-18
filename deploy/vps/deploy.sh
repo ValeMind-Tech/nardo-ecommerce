@@ -35,7 +35,7 @@ scp deploy/vps/Caddyfile deploy/vps/docker-compose.yml "$HOST:$DIR/"
 
 ssh "$HOST" "set -e; cd $DIR
   if [ ! -f .env ]; then echo 'Falta $DIR/.env com ADMIN_PASSWORD e ADMIN_SECRET' >&2; exit 1; fi
-  mkdir -p data
+  mkdir -p data data/uploads
   chown -R 1000:1000 data
   rm -rf app.new; mkdir app.new
   tar -xzf nardo-src-$SHA.tgz -C app.new

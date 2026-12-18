@@ -15,8 +15,10 @@ import {
   findAdminUser,
   findOrderById,
   findProductById,
+  findReelById,
   insertCategory,
   insertProduct,
+  isReelMediaInUse,
   listCampaigns,
   listCategories,
   nextProductId,
@@ -40,7 +42,8 @@ import {
 import { getMercadoPagoConfig, isMercadoPagoConfigured } from "@/lib/payments/config";
 import { cancelMercadoPagoPayment, refundMercadoPagoPayment, testMercadoPagoConnection } from "@/lib/payments/mercadopago";
 import { applyMercadoPagoPayment } from "@/lib/payments/service";
-import { saveImage, saveVideo } from "@/lib/uploads";
+import { removeImageUpload, removeUpload, saveImage, uploadExists } from "@/lib/uploads";
+import { isVideoUploadPath } from "@/lib/video-files";
 
 export type ActionState = { error?: string; success?: string } | null;
 
@@ -440,24 +443,64 @@ export async function deleteCampaignAction(form: FormData) {
 
 /* ---------- Vídeos ---------- */
 
+async function removeOldReelFile(publicPath: string, image: boolean): Promise<void> {
+  if (!publicPath || isReelMediaInUse(publicPath)) return;
+  try {
+    if (image) await removeImageUpload(publicPath);
+    else await removeUpload(publicPath);
+  } catch {
+    // Falha ao limpar um arquivo antigo não pode impedir o salvamento do vídeo.
+  }
+}
+
 export async function reelAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   await requireAdminAction();
   try {
+    const id = text(form, "id");
+    const existing = id ? findReelById(id) : undefined;
+    if (id && !existing) return { error: "Vídeo não encontrado. Atualize a página e tente de novo." };
     const productId = text(form, "productId");
     if (!productId) return { error: "Escolha o produto do vídeo." };
     if (!findProductById(productId)) return { error: "Escolha um produto válido para o vídeo." };
-    const videoFile = fileOf(form, "videoFile");
+
+    const uploadedVideo = text(form, "uploadedVideo");
+    let src: string;
+    if (uploadedVideo) {
+      if (!isVideoUploadPath(uploadedVideo) || !(await uploadExists(uploadedVideo))) {
+        return { error: "O vídeo enviado não foi encontrado. Envie o arquivo novamente." };
+      }
+      src = uploadedVideo;
+    } else if (existing) {
+      src = existing.src;
+    } else {
+      return { error: "Envie o vídeo." };
+    }
+
     const posterFile = fileOf(form, "posterFile");
-    const currentVideo = text(form, "currentVideo");
-    const currentPoster = text(form, "currentPoster");
-    if (!videoFile && !currentVideo) return { error: "Envie o vídeo." };
-    if (!posterFile && !currentPoster) return { error: "Envie a capa do vídeo." };
-    const src = videoFile ? await saveVideo(videoFile, "videos") : currentVideo;
-    const poster = posterFile ? await saveImage(posterFile, "videos", 1080) : currentPoster;
-    const id = text(form, "id") || `reel-${productId}-${Date.now().toString(36)}`;
+    let poster: string;
+    let newPoster = "";
+    if (posterFile) {
+      poster = await saveImage(posterFile, "videos", 1080);
+      newPoster = poster;
+    } else if (existing) {
+      poster = existing.poster;
+    } else {
+      return { error: "Envie a capa do vídeo." };
+    }
+
+    const reelId = existing?.id ?? (id || `reel-${productId}-${Date.now().toString(36)}`);
     const rawDuration = number(form, "durationSec");
-    const duration = Math.max(1, Math.round(rawDuration && Number.isFinite(rawDuration) ? rawDuration : 6));
-    upsertReel({ id, productId, src, poster, durationSec: duration, active: checked(form, "active") });
+    const duration = Math.min(3600, Math.max(1, Math.round(rawDuration && Number.isFinite(rawDuration) ? rawDuration : 6)));
+    try {
+      upsertReel({ id: reelId, productId, src, poster, durationSec: duration, active: checked(form, "active") });
+    } catch (error) {
+      if (newPoster) await removeImageUpload(newPoster).catch(() => {});
+      throw error;
+    }
+    if (existing) {
+      if (existing.src !== src) await removeOldReelFile(existing.src, false);
+      if (existing.poster !== poster) await removeOldReelFile(existing.poster, true);
+    }
   } catch (error) {
     return fail(error);
   }
@@ -468,7 +511,12 @@ export async function reelAction(_prev: ActionState, form: FormData): Promise<Ac
 export async function deleteReelAction(form: FormData) {
   await requireAdminAction();
   const id = text(form, "id");
+  const existing = id ? findReelById(id) : undefined;
   if (id) deleteReel(id);
+  if (existing) {
+    await removeOldReelFile(existing.src, false);
+    await removeOldReelFile(existing.poster, true);
+  }
   refresh();
   redirect("/admin/videos?excluido=1");
 }

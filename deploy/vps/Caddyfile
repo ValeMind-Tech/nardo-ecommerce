@@ -7,14 +7,21 @@
 	encode zstd gzip
 	header X-Robots-Tag "noindex, nofollow"
 
-	# Fotos e vídeos enviados pelo painel nunca mudam de nome: cache longo.
-	@media path /media/*
-	header @media Cache-Control "public, max-age=31536000, immutable"
+	# Fotos e vídeos enviados pelo painel (volume ./data/uploads) são servidos direto pelo Caddy:
+	# o app Node não gasta memória nem CPU com os bytes dos vídeos. O file_server cuida de Range/HEAD.
+	handle_path /media/* {
+		root * /srv/uploads
+		header Cache-Control "public, max-age=31536000, immutable"
+		header X-Content-Type-Options nosniff
+		file_server
+	}
 
 	# Nome único: "app" já é usado pelo outro projeto na rede compartilhada frilapp_default.
 	# O HTTPS é terminado pelo proxy da hospedagem antes de chegar aqui; repassa https para a loja
 	# montar URLs públicas (links de retorno e webhook do Mercado Pago) com o esquema certo.
-	reverse_proxy nardo-app:3000 {
-		header_up X-Forwarded-Proto https
+	handle {
+		reverse_proxy nardo-app:3000 {
+			header_up X-Forwarded-Proto https
+		}
 	}
 }
