@@ -1,16 +1,17 @@
 import type { NextRequest } from "next/server";
 import { loginCustomer } from "@/lib/customer-auth";
-import { json, mutation, setCustomerCookie } from "@/lib/customer-http";
+import { deviceTokenOf, json, mutation, setCustomerCookie, setCustomerDeviceCookie } from "@/lib/customer-http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export function POST(request: NextRequest) {
   return mutation(request, async ({ body, ip }) => {
-    const result = await loginCustomer(body, ip);
+    const result = await loginCustomer(body, ip, Date.now(), deviceTokenOf(request));
     if (result.ok) {
       const response = json({ ok: true, customer: result.customer });
       setCustomerCookie(response, result.token, result.remember, result.maxAgeMs);
+      if (result.deviceToken) setCustomerDeviceCookie(response, result.deviceToken);
       return response;
     }
     if (result.reason === "blocked") {

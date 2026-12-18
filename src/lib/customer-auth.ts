@@ -1,8 +1,9 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import {
   blockedSeconds,
   clearLimit,
+  DEVICE_POLICY,
   hashToken,
   IP_POLICY,
   PAIR_POLICY,
@@ -217,13 +218,60 @@ const RESET_PER_IP = { max: 40, windowMs: HOUR };
 const MAIL_PER_PAIR = { max: 3, windowMs: HOUR };
 const MAIL_PER_ADDRESS = { max: 10, windowMs: HOUR };
 
+// Reserva para quem prova ser o dono (dispositivo conhecido, cookie assinado): conta à parte, que
+// terceiros não conseguem esgotar. Só vale para a redefinição de senha.
+const MAIL_KNOWN_DEVICE = { max: 3, windowMs: HOUR };
+
 type MailKind = "verify" | "reset" | "notice";
 
-function mayEmail(kind: MailKind, address: string, ip: string, now: number): boolean {
+function mayEmail(kind: MailKind, address: string, ip: string, now: number, knownDevice = false): boolean {
+  if (knownDevice) return withinWindowLimit(`mail:${kind}:known:${address}`, MAIL_KNOWN_DEVICE.max, MAIL_KNOWN_DEVICE.windowMs, now);
   return (
     withinWindowLimit(`mail:${kind}:pair:${address}|${ip}`, MAIL_PER_PAIR.max, MAIL_PER_PAIR.windowMs, now) &&
     withinWindowLimit(`mail:${kind}:email:${address}`, MAIL_PER_ADDRESS.max, MAIL_PER_ADDRESS.windowMs, now)
   );
+}
+
+/* ---------- Dispositivo conhecido do cliente ---------- */
+
+export const CUSTOMER_DEVICE_MAX_AGE_MS = 90 * DAY;
+
+/** Chave própria do cookie de dispositivo, derivada do segredo do servidor (nunca o segredo cru). */
+function deviceKeyMaterial(): Buffer | null {
+  const secret = process.env.CUSTOMER_SECRET || process.env.ADMIN_SECRET || (process.env.NODE_ENV === "production" ? "" : "dev-secret-nardo");
+  return secret ? createHmac("sha256", secret).update("nv-customer-device-key-v1").digest() : null;
+}
+
+/** Muda quando a senha muda: trocar ou redefinir a senha invalida todos os dispositivos conhecidos. */
+function passwordStamp(passwordHash: string): string {
+  return createHash("sha256").update(`nv-pw-stamp:${passwordHash}`).digest("base64url").slice(0, 22);
+}
+
+function deviceSignature(key: Buffer, payload: string, passwordHash: string): Buffer {
+  return createHmac("sha256", key).update(`${payload}:${passwordStamp(passwordHash)}`).digest();
+}
+
+/** Valor do cookie: cliente.nonce.expira.assinatura. Só ids opacos. */
+export function issueCustomerDevice(customerId: string, passwordHash: string, now = Date.now()): string | null {
+  const key = deviceKeyMaterial();
+  if (!key) return null;
+  const payload = `${customerId}.${randomBytes(16).toString("base64url")}.${now + CUSTOMER_DEVICE_MAX_AGE_MS}`;
+  return `${payload}.${deviceSignature(key, payload, passwordHash).toString("base64url")}`;
+}
+
+/** Devolve o identificador do dispositivo se o cookie é autêntico, não venceu e é deste cliente com esta senha. */
+export function verifyCustomerDevice(token: string | undefined, customerId: string, passwordHash: string, now = Date.now()): string | null {
+  const key = deviceKeyMaterial();
+  if (!token || !key || token.length > 300) return null;
+  const parts = token.split(".");
+  if (parts.length !== 4) return null;
+  const [tokenCustomer, nonce, rawExpiry, signature] = parts;
+  const expiry = Number(rawExpiry);
+  if (tokenCustomer !== customerId || !nonce || !Number.isFinite(expiry) || expiry <= now) return null;
+  const expected = deviceSignature(key, `${tokenCustomer}.${nonce}.${rawExpiry}`, passwordHash);
+  const given = Buffer.from(signature, "base64url");
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  return nonce;
 }
 
 /** Roda o trabalho depois que a resposta já saiu: o tempo da resposta não depende de a conta existir. */
@@ -388,7 +436,7 @@ export function revokeOtherCustomerSessions(customerId: string, keepToken: strin
 /* ---------- Login ---------- */
 
 export type CustomerLoginResult =
-  | { ok: true; customer: Customer; token: string; remember: boolean; maxAgeMs: number }
+  | { ok: true; customer: Customer; token: string; remember: boolean; maxAgeMs: number; deviceToken?: string }
   | { ok: false; reason: "invalid" | "blocked" | "unverified"; retryAfterSeconds: number };
 
 function loginKeys(email: string, ip: string) {
@@ -396,28 +444,38 @@ function loginKeys(email: string, ip: string) {
   return { pair: `clogin:pair:${user}|${ip}`, user: `clogin:user:${user}`, ip: `clogin:ip:${ip}` };
 }
 
-export async function loginCustomer(input: unknown, ip: string, now = Date.now()): Promise<CustomerLoginResult> {
+export async function loginCustomer(input: unknown, ip: string, now = Date.now(), deviceToken?: string): Promise<CustomerLoginResult> {
   const parsed = loginSchema.safeParse(input);
   // Formato inválido recebe a mesma resposta de senha errada (sem pista).
   if (!parsed.success) return { ok: false, reason: "invalid", retryAfterSeconds: 0 };
   const { email, password, remember } = parsed.data;
   const keys = loginKeys(email, ip);
 
+  const found = findByEmail(email);
+  // Dispositivo conhecido deste cliente (cookie assinado): não sofre a espera por conta nem por conta+IP,
+  // que terceiros conseguem provocar. Tem espera própria e progressiva, e o teto do IP continua valendo.
+  const deviceId = found ? verifyCustomerDevice(deviceToken, found.id, found.password_hash, now) : null;
+  const deviceKey = deviceId ? `clogin:device:${deviceId}` : null;
+
   // Espera por conta+IP (firme), por conta somando IPs (folgada e curta) e por IP.
-  const wait = blockedSeconds([keys.pair, keys.user, keys.ip], now);
+  const wait = deviceKey ? blockedSeconds([deviceKey, keys.ip], now) : blockedSeconds([keys.pair, keys.user, keys.ip], now);
   if (wait > 0) return { ok: false, reason: "blocked", retryAfterSeconds: wait };
 
-  const found = findByEmail(email);
   const valid = await verifyPasswordAsync(password, found?.password_hash ?? (await fakeHash()));
   if (!found || !valid) {
-    registerFailure(keys.pair, PAIR_POLICY, now);
-    registerFailure(keys.user, ACCOUNT_POLICY, now);
+    if (deviceKey) {
+      registerFailure(deviceKey, DEVICE_POLICY, now);
+    } else {
+      registerFailure(keys.pair, PAIR_POLICY, now);
+      registerFailure(keys.user, ACCOUNT_POLICY, now);
+    }
     registerFailure(keys.ip, IP_POLICY, now);
     return { ok: false, reason: "invalid", retryAfterSeconds: 0 };
   }
 
   clearLimit(keys.pair);
   clearLimit(keys.user);
+  if (deviceKey) clearLimit(deviceKey);
 
   if (!found.email_verified_at) {
     // Só quem sabe a senha vê este aviso. Reenvia o link (com limite por e-mail).
@@ -425,11 +483,16 @@ export async function loginCustomer(input: unknown, ip: string, now = Date.now()
     return { ok: false, reason: "unverified", retryAfterSeconds: 0 };
   }
 
-  if (needsRehash(found.password_hash)) {
-    getDb().prepare("UPDATE customers SET password_hash = ?, updated_at = ? WHERE id = ?").run(await hashPasswordAsync(password), now, found.id);
+  let passwordHash = found.password_hash;
+  if (needsRehash(passwordHash)) {
+    passwordHash = await hashPasswordAsync(password);
+    getDb().prepare("UPDATE customers SET password_hash = ?, updated_at = ? WHERE id = ?").run(passwordHash, now, found.id);
   }
   const token = createCustomerSession(found.id, remember, now);
-  return { ok: true, customer: toCustomer(found), token, remember, maxAgeMs: sessionRules(remember).absoluteMs };
+  // Entrou: marca este aparelho como conhecido (ou renova, se a senha mudou e o cookie antigo perdeu a validade).
+  const knownNow = verifyCustomerDevice(deviceToken, found.id, passwordHash, now);
+  const newDevice = knownNow ? null : issueCustomerDevice(found.id, passwordHash, now);
+  return { ok: true, customer: toCustomer(found), token, remember, maxAgeMs: sessionRules(remember).absoluteMs, ...(newDevice ? { deviceToken: newDevice } : {}) };
 }
 
 /* ---------- Trocar a senha (logado) ---------- */
@@ -464,13 +527,15 @@ export async function changeCustomerPassword(
 /* ---------- Recuperar a senha ---------- */
 
 /** Pede o link de nova senha. A resposta ao visitante é sempre a mesma; o trabalho roda depois dela. */
-export function requestPasswordReset(rawEmail: string, ip: string, now = Date.now()): Promise<void> {
+export function requestPasswordReset(rawEmail: string, ip: string, now = Date.now(), deviceToken?: string): Promise<void> {
   if (!withinWindowLimit(`reset:ip:${ip}`, RESET_PER_IP.max, RESET_PER_IP.windowMs, now)) return Promise.resolve();
   const email = normalizeEmail(rawEmail);
   if (email.length > 254) return Promise.resolve();
   return afterResponse(() => {
     const row = findByEmail(email);
-    if (!row || !mayEmail("reset", email, ip, now)) return;
+    if (!row) return;
+    const known = verifyCustomerDevice(deviceToken, row.id, row.password_hash, now) !== null;
+    if (!mayEmail("reset", email, ip, now, known)) return;
     queueEmail(resetPasswordMessage(email, issueToken(row.id, "reset", RESET_TOKEN_MS, now)));
   });
 }

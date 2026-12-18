@@ -322,6 +322,98 @@ describe("login e sessões", () => {
     assert.ok((await login("distrib@exemplo.test", PASSWORD, freshIp(), T0 + 61_000)).ok, "a espera máxima por conta é de 1 minuto");
   });
 
+  /** Entra e devolve o cookie de dispositivo emitido. */
+  async function knownDevice(email: string, password = PASSWORD, now = T0): Promise<string> {
+    const r = await login(email, password, freshIp(), now);
+    assert.ok(r.ok);
+    assert.ok(r.ok && r.deviceToken, "o primeiro login emite o cookie de dispositivo");
+    return r.ok && r.deviceToken ? r.deviceToken : "";
+  }
+
+  it("dispositivo conhecido entra mesmo com a espera por conta provocada por terceiros", async () => {
+    await verifiedCustomer("disp@exemplo.test");
+    const device = await knownDevice("disp@exemplo.test");
+    for (let i = 0; i < 40; i++) await login("disp@exemplo.test", `senha-errada-${i}-xx`, freshIp(), T0 + 10);
+    const stranger = await login("disp@exemplo.test", PASSWORD, freshIp(), T0 + 1000);
+    assert.equal(stranger.ok === false && stranger.reason, "blocked", "sem o cookie, a espera por conta vale");
+    const owner = await auth.loginCustomer({ email: "disp@exemplo.test", password: PASSWORD }, freshIp(), T0 + 1000, device);
+    assert.ok(owner.ok, "com o cookie o dono entra");
+    // Um erro de terceiros a cada fim de espera não mantém o dono fora.
+    for (let t = 0; t < 4; t++) {
+      await login("disp@exemplo.test", "senha-errada-zz", freshIp(), T0 + 2000 + t * 70_000);
+      assert.ok((await auth.loginCustomer({ email: "disp@exemplo.test", password: PASSWORD }, freshIp(), T0 + 2500 + t * 70_000, device)).ok);
+    }
+  });
+
+  it("dispositivo conhecido não permite força bruta: espera própria e progressiva", async () => {
+    await verifiedCustomer("brutal@exemplo.test");
+    const device = await knownDevice("brutal@exemplo.test");
+    const ip = freshIp();
+    const results: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      const r = await auth.loginCustomer({ email: "brutal@exemplo.test", password: `errada-${i}-aaaaaa` }, ip, T0 + i, device);
+      results.push(r.ok ? "ok" : r.reason);
+    }
+    assert.ok(results.slice(0, 5).every((r) => r === "invalid"));
+    assert.equal(results[7], "blocked", "depois das falhas livres a espera começa");
+    const right = await auth.loginCustomer({ email: "brutal@exemplo.test", password: PASSWORD }, ip, T0 + 100, device);
+    assert.equal(right.ok === false && right.reason, "blocked", "durante a espera nem a senha certa entra");
+    assert.ok((await auth.loginCustomer({ email: "brutal@exemplo.test", password: PASSWORD }, ip, T0 + 10 * MINUTE, device)).ok);
+  });
+
+  it("o teto por IP continua valendo para quem tem o cookie", async () => {
+    await verifiedCustomer("tetoip@exemplo.test");
+    const device = await knownDevice("tetoip@exemplo.test");
+    const ip = "198.51.100.170";
+    for (let i = 0; i < 60; i++) await login(`ninguem${i}@exemplo.test`, "errada-aaaaaaaa", ip, T0);
+    const r = await auth.loginCustomer({ email: "tetoip@exemplo.test", password: PASSWORD }, ip, T0 + 100, device);
+    assert.equal(r.ok === false && r.reason, "blocked");
+  });
+
+  it("cookie de dispositivo: de outra conta, adulterado ou depois de trocar/redefinir a senha não vale", async () => {
+    await verifiedCustomer("dono1@exemplo.test");
+    await verifiedCustomer("dono2@exemplo.test");
+    const d1 = await knownDevice("dono1@exemplo.test");
+    for (let i = 0; i < 40; i++) await login("dono2@exemplo.test", `senha-errada-${i}-xx`, freshIp(), T0 + 10);
+    const blockedWith = async (token: string | undefined) => {
+      const r = await auth.loginCustomer({ email: "dono2@exemplo.test", password: PASSWORD }, freshIp(), T0 + 1000, token);
+      return r.ok === false && r.reason === "blocked";
+    };
+    assert.ok(await blockedWith(d1), "cookie de outra conta");
+    assert.ok(await blockedWith(d1.slice(0, -2) + "xx"), "adulterado");
+    assert.ok(await blockedWith("lixo"));
+    const d2 = await knownDevice("dono2@exemplo.test", PASSWORD, T0 + 70_000);
+    assert.equal(await blockedWith(d2), false, "o cookie certo vale");
+    await auth.requestPasswordReset("dono2@exemplo.test", freshIp(), T0 + 2000);
+    assert.equal(await auth.completePasswordReset(lastToken("dono2@exemplo.test"), "senha-nova-dono2-1", T0 + 3000), "ok");
+    for (let i = 0; i < 40; i++) await login("dono2@exemplo.test", `senha-errada-${i}-xx`, freshIp(), T0 + 4000);
+    const old = await auth.loginCustomer({ email: "dono2@exemplo.test", password: "senha-nova-dono2-1" }, freshIp(), T0 + 5000, d2);
+    assert.equal(old.ok === false && old.reason, "blocked", "senha mudou: cookie antigo perde o efeito");
+    // Trocar a senha logado também invalida.
+    await verifiedCustomer("dono3@exemplo.test");
+    const d3 = await knownDevice("dono3@exemplo.test");
+    const row = sql().prepare("SELECT id FROM customers WHERE email = 'dono3@exemplo.test'").get() as { id: string };
+    assert.equal(await auth.changeCustomerPassword(row.id, PASSWORD, "outra-senha-dono3-1", undefined, T0 + 10), "ok");
+    for (let i = 0; i < 40; i++) await login("dono3@exemplo.test", `senha-errada-${i}-xx`, freshIp(), T0 + 20);
+    const r3 = await auth.loginCustomer({ email: "dono3@exemplo.test", password: "outra-senha-dono3-1" }, freshIp(), T0 + 30, d3);
+    assert.equal(r3.ok === false && r3.reason, "blocked");
+  });
+
+  it("reserva de e-mail: terceiros esgotam o teto do endereço, mas o dono com dispositivo conhecido ainda recebe o link", async () => {
+    await verifiedCustomer("reserva@exemplo.test");
+    const device = await knownDevice("reserva@exemplo.test");
+    mail.clearEmailOutbox();
+    for (let ip = 0; ip < 4; ip++) for (let i = 0; i < 3; i++) await auth.requestPasswordReset("reserva@exemplo.test", `198.51.100.${180 + ip}`, T0 + 2 * HOUR + i);
+    assert.equal(mail.emailOutbox().length, 10, "o teto do endereço esgotou");
+    await auth.requestPasswordReset("reserva@exemplo.test", freshIp(), T0 + 2 * HOUR + 100);
+    assert.equal(mail.emailOutbox().length, 10, "sem o cookie, o dono (risco residual documentado) fica sem o envio nesta hora");
+    for (let i = 0; i < 5; i++) await auth.requestPasswordReset("reserva@exemplo.test", freshIp(), T0 + 2 * HOUR + 200 + i, device);
+    assert.equal(mail.emailOutbox().length, 13, "a reserva do dispositivo conhecido dá 3 envios por hora");
+    // Cookie falso não usa a reserva.
+    await auth.requestPasswordReset("reserva@exemplo.test", freshIp(), T0 + 2 * HOUR + 300, "x.y.9999999999999.zzz");
+    assert.equal(mail.emailOutbox().length, 13);
+  });
+
   it("redefinir a senha limpa as esperas de login da conta", async () => {
     await verifiedCustomer("limpa@exemplo.test");
     const ip = "198.51.100.151";

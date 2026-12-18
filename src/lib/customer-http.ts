@@ -1,13 +1,14 @@
 import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
-import { validateCustomerSession, type Customer } from "@/lib/customer-auth";
+import { CUSTOMER_DEVICE_MAX_AGE_MS, validateCustomerSession, type Customer } from "@/lib/customer-auth";
 import { checkMutation, customerAreaEnabled, readJsonBody } from "@/lib/customer-guard";
 import { clientIp } from "@/lib/client-ip";
-import { cookieName, customerCookieOptions, CUSTOMER_COOKIE, expiredCookieOptions } from "@/lib/cookie-options";
+import { cookieName, customerCookieOptions, CUSTOMER_COOKIE, CUSTOMER_DEVICE_COOKIE, expiredCookieOptions } from "@/lib/cookie-options";
 
 const secure = () => process.env.COOKIE_SECURE === "1";
 export const customerCookieName = () => cookieName(CUSTOMER_COOKIE, secure());
+export const customerDeviceCookieName = () => cookieName(CUSTOMER_DEVICE_COOKIE, secure());
 
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}): NextResponse {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
@@ -15,6 +16,14 @@ export function json(body: unknown, status = 200, headers: Record<string, string
 
 export function setCustomerCookie(response: NextResponse, token: string, remember: boolean, maxAgeMs: number): void {
   response.cookies.set(customerCookieName(), token, customerCookieOptions(secure(), remember ? Math.floor(maxAgeMs / 1000) : undefined));
+}
+
+export function setCustomerDeviceCookie(response: NextResponse, token: string): void {
+  response.cookies.set(customerDeviceCookieName(), token, customerCookieOptions(secure(), Math.floor(CUSTOMER_DEVICE_MAX_AGE_MS / 1000)));
+}
+
+export function deviceTokenOf(request: NextRequest): string | undefined {
+  return request.cookies.get(customerDeviceCookieName())?.value;
 }
 
 export function clearCustomerCookie(response: NextResponse): void {
