@@ -44,7 +44,7 @@ async function signup(email: string, password = PASSWORD, extra: Record<string, 
 /** Cadastra e confirma o e-mail. */
 async function verifiedCustomer(email: string, now = T0) {
   assert.deepEqual(await signup(email, PASSWORD, {}, now), { ok: true });
-  assert.equal(auth.verifyEmailToken(lastToken(email), now), true);
+  assert.equal(await auth.verifyEmail(lastToken(email), PASSWORD, now), "ok");
 }
 
 async function login(email: string, password = PASSWORD, ip = freshIp(), now = T0, remember = false) {
@@ -109,15 +109,73 @@ describe("cadastro", () => {
     assert.ok(!/token=/.test(mail.emailOutbox()[0].text), "o aviso não pode trazer link com token");
   });
 
-  it("conta ainda NÃO confirmada: o cadastro mais recente vale e o link antigo morre", async () => {
-    await signup("pendente@exemplo.test", "senha-do-invasor-1", { name: "Invasor" });
-    const oldToken = lastToken("pendente@exemplo.test");
-    await signup("pendente@exemplo.test", "senha-do-dono-real-1", { name: "Dono Real" });
-    const newToken = lastToken("pendente@exemplo.test");
-    assert.equal(auth.verifyEmailToken(oldToken, T0), false);
-    assert.equal(auth.verifyEmailToken(newToken, T0), true);
+  it("conta NÃO confirmada: cadastro repetido não muda senha, nome nem aceites; só reenvia o link", async () => {
+    await auth.registerCustomer({ email: "pendente@exemplo.test", password: "senha-da-dona-real-1", name: "Dona Real", acceptTerms: true }, "198.51.100.10", T0);
+    const firstToken = lastToken("pendente@exemplo.test");
+    const row = () => sql().prepare("SELECT password_hash, name, phone, updated_at FROM customers WHERE email = 'pendente@exemplo.test'").get();
+    const consents = () => (sql().prepare("SELECT COUNT(*) AS c FROM customer_consents WHERE customer_id = (SELECT id FROM customers WHERE email = 'pendente@exemplo.test')").get() as { c: number }).c;
+    const before = row();
+    const consentsBefore = consents();
+
+    const again = await auth.registerCustomer(
+      { email: "PENDENTE@exemplo.test", password: "senha-do-invasor-1", name: "Invasor", phone: "31999990000", acceptTerms: true },
+      "203.0.113.200",
+      T0 + 1000,
+    );
+    assert.deepEqual(again, { ok: true });
+    assert.deepEqual(row(), before, "nada da conta pode mudar");
+    assert.equal(consents(), consentsBefore);
+    const secondToken = lastToken("pendente@exemplo.test");
+    assert.notEqual(firstToken, secondToken, "um novo link é enviado");
+    assert.equal(await auth.verifyEmail(firstToken, "senha-da-dona-real-1", T0 + 2000), "invalid_token", "o link antigo morre");
+    assert.equal(await auth.verifyEmail(secondToken, "senha-do-invasor-1", T0 + 2000), "wrong_password");
+    assert.equal(await auth.verifyEmail(secondToken, "senha-da-dona-real-1", T0 + 3000), "ok");
     assert.equal((await login("pendente@exemplo.test", "senha-do-invasor-1")).ok, false);
-    assert.equal((await login("pendente@exemplo.test", "senha-do-dono-real-1")).ok, true);
+    assert.ok((await login("pendente@exemplo.test", "senha-da-dona-real-1")).ok);
+  });
+
+  it("cadastro repetido com a cota de e-mail esgotada não envia nada e também não muda nada", async () => {
+    const ip = "198.51.100.11";
+    for (let i = 0; i < 4; i++) {
+      await auth.registerCustomer({ email: "cota@exemplo.test", password: "senha-original-xx1", name: "Cota", acceptTerms: true }, ip, T0 + i);
+    }
+    const hashOf = () => (sql().prepare("SELECT password_hash FROM customers WHERE email = 'cota@exemplo.test'").get() as { password_hash: string }).password_hash;
+    const hash = hashOf();
+    const sent = mail.emailOutbox().filter((m) => m.to === "cota@exemplo.test").length;
+    assert.equal(sent, 3, "o 4º pedido do mesmo IP não envia");
+    await auth.registerCustomer({ email: "cota@exemplo.test", password: "senha-do-invasor-9", name: "Invasor", acceptTerms: true }, ip, T0 + 10);
+    assert.equal(hashOf(), hash);
+    assert.equal(mail.emailOutbox().filter((m) => m.to === "cota@exemplo.test").length, sent);
+  });
+
+  it("invasor cadastra primeiro com a senha dele: quem recebe o link não confirma sem saber essa senha", async () => {
+    await auth.registerCustomer({ email: "alvo@exemplo.test", password: "senha-do-invasor-1", name: "Invasor", acceptTerms: true }, "203.0.113.201", T0);
+    const token = lastToken("alvo@exemplo.test");
+    assert.equal(await auth.verifyEmail(token, "senha-da-vitima-77", T0 + 1), "wrong_password");
+    assert.equal((sql().prepare("SELECT email_verified_at AS v FROM customers WHERE email = 'alvo@exemplo.test'").get() as { v: unknown }).v, null);
+    assert.equal((await login("alvo@exemplo.test", "senha-do-invasor-1", freshIp(), T0 + 2)).ok, false, "conta não confirmada não entra");
+    await auth.requestPasswordReset("alvo@exemplo.test", freshIp(), T0 + 3);
+    assert.equal(await auth.completePasswordReset(lastToken("alvo@exemplo.test"), "senha-da-vitima-77", T0 + 4), "ok");
+    assert.equal((await login("alvo@exemplo.test", "senha-do-invasor-1", freshIp(), T0 + 5)).ok, false);
+    assert.ok((await login("alvo@exemplo.test", "senha-da-vitima-77", freshIp(), T0 + 5)).ok);
+  });
+
+  it("contas não confirmadas somem depois de 7 dias e o e-mail volta a ficar livre", async () => {
+    await signup("esquecida@exemplo.test", "senha-antiga-xx1", {}, T0);
+    const count = () => (sql().prepare("SELECT COUNT(*) AS c FROM customers WHERE email = 'esquecida@exemplo.test'").get() as { c: number }).c;
+    auth.purgeCustomerSessions(T0 + auth.UNVERIFIED_TTL_MS - 1);
+    assert.equal(count(), 1);
+    auth.purgeCustomerSessions(T0 + auth.UNVERIFIED_TTL_MS + 1);
+    assert.equal(count(), 0);
+    assert.deepEqual(await signup("esquecida@exemplo.test", "senha-nova-xx22", {}, T0 + 8 * DAY), { ok: true });
+    assert.equal(await auth.verifyEmail(lastToken("esquecida@exemplo.test"), "senha-nova-xx22", T0 + 8 * DAY), "ok");
+  });
+
+  it("o e-mail de confirmação não traz o nome escrito por quem se cadastrou", async () => {
+    await signup("sem-nome@exemplo.test", PASSWORD, { name: "Ganhe Premio Agora" });
+    const sent = mail.emailOutbox().find((m) => m.to === "sem-nome@exemplo.test");
+    assert.ok(sent);
+    assert.ok(!JSON.stringify(sent).includes("Premio"));
   });
 
   it("limite por IP no cadastro e por e-mail nos envios (sem revelar nada)", async () => {
@@ -130,8 +188,11 @@ describe("cadastro", () => {
     assert.equal(limited, 5);
 
     mail.clearEmailOutbox();
-    for (let i = 0; i < 6; i++) await signup("spam@exemplo.test", PASSWORD, {}, T0 + i);
-    assert.equal(mail.emailOutbox().filter((m) => m.to === "spam@exemplo.test").length, 3);
+    for (let i = 0; i < 6; i++) await auth.registerCustomer({ email: "spam@exemplo.test", password: PASSWORD, name: "Spam", acceptTerms: true }, "198.51.100.88", T0 + i);
+    assert.equal(mail.emailOutbox().filter((m) => m.to === "spam@exemplo.test").length, 3, "3 por e-mail+IP");
+    // Outro IP (o dono de verdade) ainda recebe: a cota do atacante não tranca o endereço.
+    await auth.registerCustomer({ email: "spam@exemplo.test", password: PASSWORD, name: "Dono", acceptTerms: true }, "198.51.100.89", T0 + 10);
+    assert.equal(mail.emailOutbox().filter((m) => m.to === "spam@exemplo.test").length, 4);
   });
 });
 
@@ -140,13 +201,22 @@ describe("verificação de e-mail", () => {
     await signup("verif@exemplo.test");
     const token = lastToken();
     assert.equal(await auth.completePasswordReset(token, "nova-senha-123", T0), "invalid_token");
-    assert.equal(auth.verifyEmailToken(token, T0 + 1), true);
-    assert.equal(auth.verifyEmailToken(token, T0 + 2), false);
+    assert.equal(await auth.verifyEmail(token, PASSWORD, T0 + 1), "ok");
+    assert.equal(await auth.verifyEmail(token, PASSWORD, T0 + 2), "invalid_token");
 
     await signup("verif2@exemplo.test");
-    assert.equal(auth.verifyEmailToken(lastToken(), T0 + 24 * HOUR + 1), false);
-    assert.equal(auth.verifyEmailToken("x".repeat(43), T0), false);
-    assert.equal(auth.verifyEmailToken("curto", T0), false);
+    assert.equal(await auth.verifyEmail(lastToken(), PASSWORD, T0 + 24 * HOUR + 1), "invalid_token");
+    assert.equal(await auth.verifyEmail("x".repeat(43), PASSWORD, T0), "invalid_token");
+    assert.equal(await auth.verifyEmail("curto", PASSWORD, T0), "invalid_token");
+  });
+
+  it("senha errada ao confirmar não gasta o link e é limitada", async () => {
+    await signup("tenta@exemplo.test");
+    const token = lastToken("tenta@exemplo.test");
+    let last = "";
+    for (let i = 0; i < 12 && last !== "blocked"; i++) last = await auth.verifyEmail(token, `errada-${i}-aaaaaa`, T0 + i);
+    assert.equal(last, "blocked");
+    assert.equal(await auth.verifyEmail(token, PASSWORD, T0 + 10 * 60 * MINUTE), "ok");
   });
 
   it("no banco só existe o hash do token, nunca o token", async () => {
@@ -227,24 +297,41 @@ describe("login e sessões", () => {
     assert.equal(auth.validateCustomerSession("lixo"), null);
   });
 
-  it("espera crescente por conta+IP, por conta (IPs diferentes) e sem trancar para sempre", async () => {
+  it("falhas de um IP só atrasam esse IP: o dono entra de outro lugar", async () => {
     await verifiedCustomer("forca@exemplo.test");
-    await verifiedCustomer("vitima@exemplo.test");
-    // Mesma conta, IPs diferentes: a espera por conta pega.
+    const attackerIp = "198.51.100.150";
     let blocked = false;
     for (let i = 0; i < 10 && !blocked; i++) {
-      const r = await login("forca@exemplo.test", `senha-errada-${i}-xx`, freshIp(), T0);
+      const r = await login("forca@exemplo.test", `senha-errada-${i}-xx`, attackerIp, T0);
       blocked = !r.ok && r.reason === "blocked";
     }
-    assert.ok(blocked, "falhas vindas de IPs diferentes deveriam atrasar a conta");
-    // Durante a espera, nem a senha certa entra, e a resposta é genérica.
-    const during = await login("forca@exemplo.test", PASSWORD, freshIp(), T0 + 1000);
-    assert.deepEqual(during.ok === false && during.reason, "blocked");
-    // Passada a espera (teto de 2 min), a senha certa entra de novo.
-    const after = await login("forca@exemplo.test", PASSWORD, freshIp(), T0 + 3 * MINUTE);
-    assert.ok(after.ok);
-    // Outra conta, outro IP: não foi afetada.
-    assert.ok((await login("vitima@exemplo.test", PASSWORD, freshIp(), T0 + 2000)).ok);
+    assert.ok(blocked, "o IP que erra é atrasado");
+    assert.ok((await login("forca@exemplo.test", PASSWORD, freshIp(), T0 + 1000)).ok, "o dono, de outro IP, não é trancado por terceiros");
+  });
+
+  it("muitas falhas de IPs diferentes dão só uma espera curta por conta, que passa sozinha", async () => {
+    await verifiedCustomer("distrib@exemplo.test");
+    let blocked = false;
+    for (let i = 0; i < 60 && !blocked; i++) {
+      const r = await login("distrib@exemplo.test", `senha-errada-${i}-xx`, freshIp(), T0);
+      blocked = !r.ok && r.reason === "blocked";
+    }
+    assert.ok(blocked, "falhas somadas de muitos IPs atrasam a conta");
+    const during = await login("distrib@exemplo.test", PASSWORD, freshIp(), T0 + 1000);
+    assert.equal(during.ok === false && during.reason, "blocked");
+    assert.ok((await login("distrib@exemplo.test", PASSWORD, freshIp(), T0 + 61_000)).ok, "a espera máxima por conta é de 1 minuto");
+  });
+
+  it("redefinir a senha limpa as esperas de login da conta", async () => {
+    await verifiedCustomer("limpa@exemplo.test");
+    const ip = "198.51.100.151";
+    for (let i = 0; i < 8; i++) await login("limpa@exemplo.test", `senha-errada-${i}-xx`, ip, T0);
+    for (let i = 0; i < 40; i++) await login("limpa@exemplo.test", `senha-errada-${i}-yy`, freshIp(), T0);
+    assert.equal((await login("limpa@exemplo.test", PASSWORD, ip, T0 + 1000)).ok, false, "bloqueado antes");
+    await auth.requestPasswordReset("limpa@exemplo.test", freshIp(), T0 + 2000);
+    assert.equal(await auth.completePasswordReset(lastToken("limpa@exemplo.test"), "senha-nova-limpa-1", T0 + 3000), "ok");
+    assert.ok((await login("limpa@exemplo.test", "senha-nova-limpa-1", ip, T0 + 4000)).ok, "o IP antes bloqueado entra");
+    assert.ok((await login("limpa@exemplo.test", "senha-nova-limpa-1", freshIp(), T0 + 4000)).ok);
   });
 
   it("durante a espera a senha NÃO é conferida (não vira oráculo)", async () => {
@@ -311,7 +398,7 @@ describe("recuperar a senha", () => {
     if (!s1.ok || !s2.ok) return;
 
     mail.clearEmailOutbox();
-    auth.requestPasswordReset("reset@exemplo.test", freshIp(), T0);
+    await auth.requestPasswordReset("reset@exemplo.test", freshIp(), T0);
     assert.equal(mail.emailOutbox().length, 1);
     const token = lastToken();
     assert.equal(await auth.completePasswordReset(token, "senha-nova-789", T0 + 1000), "ok");
@@ -321,16 +408,16 @@ describe("recuperar a senha", () => {
     assert.equal((await login("reset@exemplo.test", PASSWORD)).ok, false);
     assert.ok((await login("reset@exemplo.test", "senha-nova-789")).ok);
 
-    auth.requestPasswordReset("reset@exemplo.test", freshIp(), T0 + HOUR);
+    await auth.requestPasswordReset("reset@exemplo.test", freshIp(), T0 + HOUR);
     const late = lastToken();
     assert.equal(await auth.completePasswordReset(late, "senha-nova-111", T0 + HOUR + 30 * MINUTE + 1), "invalid_token");
   });
 
   it("um pedido novo cancela o link anterior; senha fraca não gasta o token", async () => {
     await verifiedCustomer("reset2@exemplo.test");
-    auth.requestPasswordReset("reset2@exemplo.test", freshIp(), T0);
+    await auth.requestPasswordReset("reset2@exemplo.test", freshIp(), T0);
     const first = lastToken();
-    auth.requestPasswordReset("reset2@exemplo.test", freshIp(), T0 + 1000);
+    await auth.requestPasswordReset("reset2@exemplo.test", freshIp(), T0 + 1000);
     const second = lastToken();
     assert.notEqual(first, second);
     assert.equal(await auth.completePasswordReset(first, "senha-nova-789", T0 + 2000), "invalid_token");
@@ -340,7 +427,7 @@ describe("recuperar a senha", () => {
 
   it("dois usos ao mesmo tempo: só um vence", async () => {
     await verifiedCustomer("corrida@exemplo.test");
-    auth.requestPasswordReset("corrida@exemplo.test", freshIp(), T0);
+    await auth.requestPasswordReset("corrida@exemplo.test", freshIp(), T0);
     const token = lastToken();
     const results = await Promise.all([
       auth.completePasswordReset(token, "senha-corrida-1", T0 + 10),
@@ -352,17 +439,19 @@ describe("recuperar a senha", () => {
 
   it("e-mail inexistente: nada é enviado e nada muda; limite de pedidos por e-mail", async () => {
     mail.clearEmailOutbox();
-    auth.requestPasswordReset("ninguem@exemplo.test", freshIp(), T0);
+    await auth.requestPasswordReset("ninguem@exemplo.test", freshIp(), T0);
     assert.equal(mail.emailOutbox().length, 0);
     await verifiedCustomer("limite@exemplo.test");
     mail.clearEmailOutbox();
-    for (let i = 0; i < 6; i++) auth.requestPasswordReset("limite@exemplo.test", freshIp(), T0 + 2 * HOUR + i);
-    assert.equal(mail.emailOutbox().length, 3);
+    for (let i = 0; i < 6; i++) await auth.requestPasswordReset("limite@exemplo.test", "198.51.100.160", T0 + 2 * HOUR + i);
+    assert.equal(mail.emailOutbox().length, 3, "o mesmo IP gasta só a própria cota");
+    await auth.requestPasswordReset("limite@exemplo.test", "198.51.100.161", T0 + 2 * HOUR + 10);
+    assert.equal(mail.emailOutbox().length, 4, "o dono, de outro IP, ainda recebe o link");
   });
 
   it("recuperar a senha de conta não confirmada também a confirma (prova controle do e-mail)", async () => {
     await signup("novo@exemplo.test", "senha-do-invasor-1");
-    auth.requestPasswordReset("novo@exemplo.test", freshIp(), T0 + 5);
+    await auth.requestPasswordReset("novo@exemplo.test", freshIp(), T0 + 5);
     assert.equal(await auth.completePasswordReset(lastToken(), "senha-do-dono-123", T0 + 6), "ok");
     assert.equal((await login("novo@exemplo.test", "senha-do-invasor-1")).ok, false);
     assert.ok((await login("novo@exemplo.test", "senha-do-dono-123")).ok);
@@ -409,11 +498,17 @@ describe("sem enumeração de contas", () => {
     const known: number[] = [];
     const unknown: number[] = [];
     for (let i = 0; i < 20; i++) {
-      known.push(await time(() => auth.requestPasswordReset("rec@exemplo.test", freshIp(), T0 + i * DAY)));
-      unknown.push(await time(() => auth.requestPasswordReset(`fantasma${i}@exemplo.test`, freshIp(), T0 + i * DAY)));
+      // Mede só o que acontece antes da resposta (o resto roda depois dela).
+      const pending: Promise<void>[] = [];
+      let start = process.hrtime.bigint();
+      pending.push(auth.requestPasswordReset("rec@exemplo.test", freshIp(), T0 + i * DAY));
+      known.push(Number(process.hrtime.bigint() - start) / 1e6);
+      start = process.hrtime.bigint();
+      pending.push(auth.requestPasswordReset(`fantasma${i}@exemplo.test`, freshIp(), T0 + i * DAY));
+      unknown.push(Number(process.hrtime.bigint() - start) / 1e6);
+      await Promise.all(pending);
     }
-    // Ambos devem ser muito rápidos (sem hash, sem aguardar e-mail): diferença absoluta pequena.
-    assert.ok(Math.abs(median(known) - median(unknown)) < 15, `${median(known).toFixed(2)} ms x ${median(unknown).toFixed(2)} ms`);
+    assert.ok(Math.abs(median(known) - median(unknown)) < 0.5, `${median(known).toFixed(3)} ms x ${median(unknown).toFixed(3)} ms`);
   });
 });
 

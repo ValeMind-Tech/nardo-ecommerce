@@ -14,18 +14,18 @@ function wrap(to: string, subject: string, lines: string[]): EmailMessage {
   return { to, subject, text, html };
 }
 
-export function verifyEmailMessage(to: string, name: string, token: string): EmailMessage {
+export function verifyEmailMessage(to: string, token: string): EmailMessage {
   return wrap(to, `Confirme seu e-mail - ${STORE}`, [
-    `Olá, ${name}!`,
-    "Para confirmar seu e-mail e ativar sua conta, abra o link abaixo (vale por 24 horas):",
+    "Olá!",
+    "Para confirmar seu e-mail e ativar sua conta, abra o link abaixo (vale por 24 horas). Você vai digitar a senha que escolheu no cadastro:",
     `${siteUrl()}/conta/verificar-email?token=${token}`,
     "Se você não criou uma conta, ignore esta mensagem.",
   ]);
 }
 
-export function resetPasswordMessage(to: string, name: string, token: string): EmailMessage {
+export function resetPasswordMessage(to: string, token: string): EmailMessage {
   return wrap(to, `Crie uma nova senha - ${STORE}`, [
-    `Olá, ${name}!`,
+    "Olá!",
     "Recebemos um pedido para criar uma nova senha. Abra o link abaixo (vale por 30 minutos e só funciona uma vez):",
     `${siteUrl()}/conta/redefinir-senha?token=${token}`,
     "Se não foi você, ignore esta mensagem: sua senha continua a mesma.",

@@ -17,7 +17,7 @@ const ON = { CUSTOMER_AREA_ENABLED: "1" };
 
 function customer(id: string) {
   db.getDb()
-    .prepare("INSERT INTO customers (id, email, name, password_hash, created_at, updated_at) VALUES (?, ?, 'Teste', 'x', 1, 1)")
+    .prepare("INSERT INTO customers (id, email, name, password_hash, email_verified_at, created_at, updated_at) VALUES (?, ?, 'Teste', 'x', 1, 1, 1)")
     .run(id, `${id}@exemplo.test`);
 }
 

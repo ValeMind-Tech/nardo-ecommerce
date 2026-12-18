@@ -8,8 +8,8 @@ import {
   PAIR_POLICY,
   PASSWORD_CHANGE_POLICY,
   registerFailure,
-  USER_POLICY,
   withinWindowLimit,
+  type BackoffPolicy,
 } from "./admin-security.ts";
 import { existingAccountMessage, resetPasswordMessage, verifyEmailMessage } from "./customer-emails.ts";
 import { getDb } from "./db.ts";
@@ -35,6 +35,15 @@ const TOKEN_FORMAT = /^[A-Za-z0-9_-]{43}$/;
 export const RESET_TOKEN_MS = 30 * 60 * 1000;
 export const VERIFY_TOKEN_MS = 24 * HOUR;
 
+/** Contas não confirmadas somem depois deste prazo (libera o e-mail e limpa cadastros esquecidos). */
+export const UNVERIFIED_TTL_MS = 7 * DAY;
+
+/**
+ * Teto por conta, somando todos os IPs: bem mais folgado que o do par conta+IP e com espera curta,
+ * para que terceiros não consigam trancar o dono (o limite firme é por conta+IP).
+ */
+export const ACCOUNT_POLICY: BackoffPolicy = { free: 30, baseMs: 5 * 1000, capMs: 60 * 1000, forgetMs: 30 * 60 * 1000 };
+
 export const sessionRules = (remember: boolean) => (remember ? SESSION_LONG : SESSION_SHORT);
 
 /* ---------- Validação (zod, no servidor) ---------- */
@@ -57,7 +66,7 @@ const nameSchema = z
   .min(2, "Informe seu nome.")
   .max(80, "O nome pode ter no máximo 80 caracteres.")
   // eslint-disable-next-line no-control-regex
-  .refine((value) => !/[\u0000-\u001f\u007f<>]/.test(value), "O nome tem caracteres não permitidos.");
+  .refine((value) => !/[\u0000-\u001f\u007f<>\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(value), "O nome tem caracteres não permitidos.");
 
 const phoneSchema = z
   .string()
@@ -201,11 +210,34 @@ export type SignupResult =
 
 // Limites generosos por IP (o IP pode ser compartilhado) e por e-mail (evita bombardear a caixa de alguém).
 const SIGNUP_PER_IP = { max: 30, windowMs: HOUR };
-const MAIL_PER_ADDRESS = { max: 3, windowMs: HOUR };
 const RESET_PER_IP = { max: 40, windowMs: HOUR };
+// Cota de e-mails por tipo (verificação, redefinição, aviso de conta existente), em dois níveis:
+// poucos por (endereço + IP) e um teto maior por endereço. Quem insiste de um só IP gasta só a própria cota
+// e não deixa o dono sem receber o link.
+const MAIL_PER_PAIR = { max: 3, windowMs: HOUR };
+const MAIL_PER_ADDRESS = { max: 10, windowMs: HOUR };
 
-function mayEmail(address: string, now: number): boolean {
-  return withinWindowLimit(`mail:email:${address}`, MAIL_PER_ADDRESS.max, MAIL_PER_ADDRESS.windowMs, now);
+type MailKind = "verify" | "reset" | "notice";
+
+function mayEmail(kind: MailKind, address: string, ip: string, now: number): boolean {
+  return (
+    withinWindowLimit(`mail:${kind}:pair:${address}|${ip}`, MAIL_PER_PAIR.max, MAIL_PER_PAIR.windowMs, now) &&
+    withinWindowLimit(`mail:${kind}:email:${address}`, MAIL_PER_ADDRESS.max, MAIL_PER_ADDRESS.windowMs, now)
+  );
+}
+
+/** Roda o trabalho depois que a resposta já saiu: o tempo da resposta não depende de a conta existir. */
+function afterResponse(work: () => void): Promise<void> {
+  return new Promise((resolve) => {
+    setImmediate(() => {
+      try {
+        work();
+      } catch {
+        console.warn("[cliente] tarefa em segundo plano falhou");
+      }
+      resolve();
+    });
+  });
 }
 
 export async function registerCustomer(input: unknown, ip: string, now = Date.now()): Promise<SignupResult> {
@@ -219,61 +251,86 @@ export async function registerCustomer(input: unknown, ip: string, now = Date.no
   const db = getDb();
   const existing = findByEmail(email);
 
-  if (existing?.email_verified_at) {
-    if (mayEmail(email, now)) queueEmail(existingAccountMessage(email));
+  if (existing) {
+    // Conta que já existe: NADA muda (senha, nome, telefone). Cadastro repetido não toma conta de ninguém.
+    if (existing.email_verified_at) {
+      if (mayEmail("notice", email, ip, now)) queueEmail(existingAccountMessage(email));
+    } else if (mayEmail("verify", email, ip, now)) {
+      // Ainda não confirmada: só reenvia o link. Para confirmar, quem abre o link precisa saber a senha da conta.
+      queueEmail(verifyEmailMessage(email, issueToken(existing.id, "verify", VERIFY_TOKEN_MS, now)));
+    }
     return { ok: true };
   }
 
   let customerId: string;
   try {
     customerId = db.transaction(() => {
-      let id = existing?.id;
-      if (existing) {
-        // Conta ainda não confirmada: vale o cadastro mais recente (a senha antiga morre).
-        db.prepare("UPDATE customers SET name = ?, phone = ?, password_hash = ?, updated_at = ? WHERE id = ?").run(name, phone, passwordHash, now, existing.id);
-      } else {
-        id = `cli-${randomUUID()}`;
-        db.prepare("INSERT INTO customers (id, email, name, phone, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
-          id,
-          email,
-          name,
-          phone,
-          passwordHash,
-          now,
-          now,
-        );
-      }
+      const id = `cli-${randomUUID()}`;
+      db.prepare("INSERT INTO customers (id, email, name, phone, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+        id,
+        email,
+        name,
+        phone,
+        passwordHash,
+        now,
+        now,
+      );
       const consent = db.prepare("INSERT INTO customer_consents (customer_id, kind, version, accepted_at) VALUES (?, ?, ?, ?)");
       consent.run(id, "terms", TERMS_VERSION, now);
       consent.run(id, "privacy", PRIVACY_VERSION, now);
-      return id as string;
+      return id;
     })();
   } catch {
     // Dois cadastros iguais ao mesmo tempo: o segundo cai aqui e recebe a mesma resposta.
     return { ok: true };
   }
-  // Sessões de uma conta não confirmada não existem, mas garante que nada sobrou.
-  db.prepare("DELETE FROM customer_sessions WHERE customer_id = ?").run(customerId);
-  if (mayEmail(email, now)) queueEmail(verifyEmailMessage(email, name, issueToken(customerId, "verify", VERIFY_TOKEN_MS, now)));
+  if (mayEmail("verify", email, ip, now)) queueEmail(verifyEmailMessage(email, issueToken(customerId, "verify", VERIFY_TOKEN_MS, now)));
   return { ok: true };
 }
 
 /* ---------- Verificação de e-mail ---------- */
 
-export function verifyEmailToken(token: string, now = Date.now()): boolean {
-  const customerId = consumeToken(token, "verify", now);
-  if (!customerId) return false;
-  getDb().prepare("UPDATE customers SET email_verified_at = COALESCE(email_verified_at, ?), updated_at = ? WHERE id = ?").run(now, now, customerId);
-  return true;
+export type VerifyEmailResult = "ok" | "invalid_token" | "wrong_password" | "blocked";
+
+function peekToken(token: string, purpose: "reset" | "verify", now: number): string | null {
+  if (!TOKEN_FORMAT.test(token)) return null;
+  const row = getDb()
+    .prepare("SELECT customer_id FROM customer_tokens WHERE token_hash = ? AND purpose = ? AND used_at IS NULL AND expires_at > ?")
+    .get(hashToken(token), purpose, now) as { customer_id: string } | undefined;
+  return row?.customer_id ?? null;
 }
 
-/** Reenvia o link. Resposta sempre igual: não revela se a conta existe. */
-export function resendVerification(rawEmail: string, ip: string, now = Date.now()): void {
-  if (!withinWindowLimit(`reset:ip:${ip}`, RESET_PER_IP.max, RESET_PER_IP.windowMs, now)) return;
+/**
+ * Confirma o e-mail. Além do link, exige a senha da conta: assim quem abre o link só confirma
+ * uma conta cuja senha conhece. Senha errada não gasta o link (com limite de tentativas).
+ */
+export async function verifyEmail(token: string, password: string, now = Date.now()): Promise<VerifyEmailResult> {
+  const customerId = peekToken(token, "verify", now);
+  if (!customerId) return "invalid_token";
+  const found = findById(customerId);
+  if (!found) return "invalid_token";
+  const key = `cverify:customer:${customerId}`;
+  if (blockedSeconds([key], now) > 0) return "blocked";
+  const valid = typeof password === "string" && password.length >= 1 && password.length <= 128 && (await verifyPasswordAsync(password, found.password_hash));
+  if (!valid) {
+    registerFailure(key, PASSWORD_CHANGE_POLICY, now);
+    return "wrong_password";
+  }
+  if (consumeToken(token, "verify", now) !== customerId) return "invalid_token";
+  clearLimit(key);
+  getDb().prepare("UPDATE customers SET email_verified_at = COALESCE(email_verified_at, ?), updated_at = ? WHERE id = ?").run(now, now, customerId);
+  return "ok";
+}
+
+/** Reenvia o link. Resposta sempre igual: não revela se a conta existe (o trabalho roda depois da resposta). */
+export function resendVerification(rawEmail: string, ip: string, now = Date.now()): Promise<void> {
+  if (!withinWindowLimit(`reset:ip:${ip}`, RESET_PER_IP.max, RESET_PER_IP.windowMs, now)) return Promise.resolve();
   const email = normalizeEmail(rawEmail);
-  const row = findByEmail(email);
-  if (!row || row.email_verified_at || !mayEmail(email, now)) return;
-  queueEmail(verifyEmailMessage(email, row.name, issueToken(row.id, "verify", VERIFY_TOKEN_MS, now)));
+  return afterResponse(() => {
+    const row = findByEmail(email);
+    if (!row || row.email_verified_at || !mayEmail("verify", email, ip, now)) return;
+    queueEmail(verifyEmailMessage(email, issueToken(row.id, "verify", VERIFY_TOKEN_MS, now)));
+  });
 }
 
 /* ---------- Sessões ---------- */
@@ -293,6 +350,7 @@ export function purgeCustomerSessions(now = Date.now()): void {
   db.prepare("DELETE FROM customer_sessions WHERE remember = 0 AND last_used_at <= ?").run(now - SESSION_SHORT.idleMs);
   db.prepare("DELETE FROM customer_sessions WHERE remember = 1 AND last_used_at <= ?").run(now - SESSION_LONG.idleMs);
   purgeCustomerTokens(now);
+  db.prepare("DELETE FROM customers WHERE email_verified_at IS NULL AND created_at <= ?").run(now - UNVERIFIED_TTL_MS);
 }
 
 /** Devolve o cliente dono do token, ou null se não existe, expirou ou ficou inativo. */
@@ -345,6 +403,7 @@ export async function loginCustomer(input: unknown, ip: string, now = Date.now()
   const { email, password, remember } = parsed.data;
   const keys = loginKeys(email, ip);
 
+  // Espera por conta+IP (firme), por conta somando IPs (folgada e curta) e por IP.
   const wait = blockedSeconds([keys.pair, keys.user, keys.ip], now);
   if (wait > 0) return { ok: false, reason: "blocked", retryAfterSeconds: wait };
 
@@ -352,7 +411,7 @@ export async function loginCustomer(input: unknown, ip: string, now = Date.now()
   const valid = await verifyPasswordAsync(password, found?.password_hash ?? (await fakeHash()));
   if (!found || !valid) {
     registerFailure(keys.pair, PAIR_POLICY, now);
-    registerFailure(keys.user, USER_POLICY, now);
+    registerFailure(keys.user, ACCOUNT_POLICY, now);
     registerFailure(keys.ip, IP_POLICY, now);
     return { ok: false, reason: "invalid", retryAfterSeconds: 0 };
   }
@@ -362,7 +421,7 @@ export async function loginCustomer(input: unknown, ip: string, now = Date.now()
 
   if (!found.email_verified_at) {
     // Só quem sabe a senha vê este aviso. Reenvia o link (com limite por e-mail).
-    if (mayEmail(email, now)) queueEmail(verifyEmailMessage(email, found.name, issueToken(found.id, "verify", VERIFY_TOKEN_MS, now)));
+    if (mayEmail("verify", email, ip, now)) queueEmail(verifyEmailMessage(email, issueToken(found.id, "verify", VERIFY_TOKEN_MS, now)));
     return { ok: false, reason: "unverified", retryAfterSeconds: 0 };
   }
 
@@ -404,14 +463,24 @@ export async function changeCustomerPassword(
 
 /* ---------- Recuperar a senha ---------- */
 
-/** Pede o link de nova senha. Não devolve nada: a resposta ao visitante é sempre a mesma. */
-export function requestPasswordReset(rawEmail: string, ip: string, now = Date.now()): void {
-  if (!withinWindowLimit(`reset:ip:${ip}`, RESET_PER_IP.max, RESET_PER_IP.windowMs, now)) return;
+/** Pede o link de nova senha. A resposta ao visitante é sempre a mesma; o trabalho roda depois dela. */
+export function requestPasswordReset(rawEmail: string, ip: string, now = Date.now()): Promise<void> {
+  if (!withinWindowLimit(`reset:ip:${ip}`, RESET_PER_IP.max, RESET_PER_IP.windowMs, now)) return Promise.resolve();
   const email = normalizeEmail(rawEmail);
-  if (email.length > 254) return;
-  const row = findByEmail(email);
-  if (!row || !mayEmail(email, now)) return;
-  queueEmail(resetPasswordMessage(email, row.name, issueToken(row.id, "reset", RESET_TOKEN_MS, now)));
+  if (email.length > 254) return Promise.resolve();
+  return afterResponse(() => {
+    const row = findByEmail(email);
+    if (!row || !mayEmail("reset", email, ip, now)) return;
+    queueEmail(resetPasswordMessage(email, issueToken(row.id, "reset", RESET_TOKEN_MS, now)));
+  });
+}
+
+/** Zera as esperas de login da conta (todas as combinações com IP), p. ex. depois de redefinir a senha. */
+export function clearLoginLimits(email: string, customerId?: string): void {
+  const db = getDb();
+  const prefix = `clogin:pair:${email.slice(0, 254)}|`;
+  db.prepare("DELETE FROM rate_limits WHERE key = ? OR substr(key, 1, ?) = ?").run(`clogin:user:${email.slice(0, 254)}`, prefix.length, prefix);
+  if (customerId) db.prepare("DELETE FROM rate_limits WHERE key IN (?, ?)").run(`cpw:customer:${customerId}`, `cverify:customer:${customerId}`);
 }
 
 export type ResetResult = "ok" | "invalid_token" | { invalid: string };
@@ -423,15 +492,20 @@ export async function completePasswordReset(token: string, newPassword: string, 
   if (!TOKEN_FORMAT.test(token)) return "invalid_token";
   const hash = await hashPasswordAsync(newPassword);
   const db = getDb();
-  return db.transaction(() => {
+  const result = db.transaction(() => {
     const customerId = consumeToken(token, "reset", now);
     if (!customerId) return "invalid_token" as const;
     // Receber o link prova que a pessoa controla o e-mail: a conta fica confirmada.
     db.prepare("UPDATE customers SET password_hash = ?, email_verified_at = COALESCE(email_verified_at, ?), updated_at = ? WHERE id = ?").run(hash, now, now, customerId);
     db.prepare("DELETE FROM customer_sessions WHERE customer_id = ?").run(customerId);
     db.prepare("UPDATE customer_tokens SET used_at = ? WHERE customer_id = ? AND purpose = 'reset' AND used_at IS NULL").run(now, customerId);
-    return "ok" as const;
+    return { customerId };
   })();
+  if (result === "invalid_token") return result;
+  // A pessoa provou ter o e-mail: esperas de login acumuladas por terceiros deixam de valer.
+  const owner = findById(result.customerId);
+  if (owner) clearLoginLimits(owner.email, owner.id);
+  return "ok";
 }
 
 export interface CustomerProfile extends Customer {

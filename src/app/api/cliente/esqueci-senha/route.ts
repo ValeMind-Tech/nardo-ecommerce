@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export function POST(request: NextRequest) {
   return mutation(request, ({ body, ip }) => {
     const { email } = body as { email?: unknown };
-    if (typeof email === "string") requestPasswordReset(email, ip);
+    if (typeof email === "string") void requestPasswordReset(email, ip);
     // Sempre a mesma resposta: não revela se o e-mail tem conta.
     return json({ ok: true, message: "Se houver uma conta com este e-mail, enviaremos um link para criar uma nova senha." });
   });
