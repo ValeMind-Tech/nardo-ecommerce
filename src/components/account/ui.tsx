@@ -2,7 +2,7 @@
 
 import { forwardRef, useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Info, LoaderCircle } from "lucide-react";
-import { passwordStrength } from "@/lib/customer-ui";
+import { errorKeysInOrder, passwordStrength, type FieldErrors } from "@/lib/customer-ui";
 
 /* Botões e campos da área do cliente: superfícies claras do Maré, ação em azul royal, alvos de 48 px. */
 export const BTN_PRIMARY =
@@ -214,9 +214,10 @@ export function SubmitButton({ pending, children, className = "", disabled }: { 
 }
 
 /** Coloca o foco no primeiro campo com erro, para o teclado e o leitor de tela irem direto ao problema. */
-export function focusFirstError(form: HTMLFormElement | null, keys: string[]): void {
+export function focusFirstError(form: HTMLFormElement | null, keys: readonly string[], errors?: FieldErrors): void {
   if (!form) return;
-  for (const key of keys) {
+  const candidates = errors ? errorKeysInOrder(keys, errors) : keys;
+  for (const key of candidates) {
     const element = form.querySelector<HTMLElement>(`[name="${key}"]`);
     if (element) {
       element.focus();

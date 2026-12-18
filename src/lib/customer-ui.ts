@@ -140,8 +140,15 @@ export interface SignupInput {
   email: string;
   phone: string;
   password: string;
+  confirmPassword: string;
   acceptTerms: boolean;
   acceptPrivacy: boolean;
+}
+
+export function validatePasswordConfirmation(password: string, confirm: string): string | null {
+  if (!confirm) return "Confirme sua senha.";
+  if (confirm !== password) return "As duas senhas não são iguais.";
+  return null;
 }
 
 export function validateSignup(input: SignupInput): FieldErrors {
@@ -154,6 +161,8 @@ export function validateSignup(input: SignupInput): FieldErrors {
   if (!isPhoneOk(input.phone)) errors.phone = "Informe o WhatsApp com DDD (10 ou 11 números).";
   const passwordError = validateNewPassword(input.password);
   if (passwordError) errors.password = passwordError;
+  const confirmError = validatePasswordConfirmation(input.password, input.confirmPassword);
+  if (confirmError) errors.confirmPassword = confirmError;
   if (!input.acceptTerms || !input.acceptPrivacy) errors.acceptTerms = "É preciso aceitar os Termos de Uso e a Política de Privacidade.";
   return errors;
 }
@@ -161,8 +170,13 @@ export function validateSignup(input: SignupInput): FieldErrors {
 export function validateNewPassword(password: string, confirm?: string): string | null {
   if (password.length < 8) return "A senha precisa ter pelo menos 8 caracteres.";
   if (password.length > 128) return "A senha pode ter no máximo 128 caracteres.";
-  if (confirm !== undefined && confirm !== password) return "As duas senhas não são iguais.";
+  if (confirm !== undefined) return validatePasswordConfirmation(password, confirm);
   return null;
+}
+
+/** Retorna, na ordem do formulário, só as chaves que realmente têm erro (para focar o primeiro campo inválido). */
+export function errorKeysInOrder(keys: readonly string[], errors: FieldErrors): string[] {
+  return keys.filter((key) => Boolean(errors[key]));
 }
 
 export interface AddressForm {

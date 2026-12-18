@@ -27,7 +27,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
       if (passwordErr) next.password = passwordErr;
       if (confirmErr) next.confirm = confirmErr;
       setFields(next);
-      focusFirstError(formRef.current, ["password", "confirm"]);
+      focusFirstError(formRef.current, ["password", "confirm"], next);
       return;
     }
 

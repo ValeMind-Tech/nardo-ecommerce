@@ -39,7 +39,7 @@ export function LoginForm({
     if (!password) localErrors.password = "Informe sua senha.";
     if (Object.keys(localErrors).length > 0) {
       setFields(localErrors);
-      focusFirstError(formRef.current, ["email", "password"]);
+      focusFirstError(formRef.current, ["email", "password"], localErrors);
       return;
     }
 

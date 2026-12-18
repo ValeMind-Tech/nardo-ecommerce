@@ -45,7 +45,7 @@ export function AccountProfileClient({ profile }: { profile: AccountProfileData 
 
     if (Object.keys(errors).length > 0) {
       setPwFields(errors);
-      focusFirstError(passwordFormRef.current, ["currentPassword", "newPassword", "confirmPassword"]);
+      focusFirstError(passwordFormRef.current, ["currentPassword", "newPassword", "confirmPassword"], errors);
       return;
     }
 

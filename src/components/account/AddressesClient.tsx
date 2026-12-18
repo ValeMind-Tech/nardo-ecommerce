@@ -119,7 +119,11 @@ export function AddressesClient({ initialAddresses, maxAddresses }: { initialAdd
     const localErrors = validateAddress(form);
     if (Object.keys(localErrors).length > 0) {
       setFields(localErrors);
-      focusFirstError(formRef.current, ["label", "recipient", "phone", "zip", "street", "number", "complement", "district", "city", "state"]);
+      focusFirstError(
+        formRef.current,
+        ["label", "recipient", "phone", "zip", "street", "number", "complement", "district", "city", "state"],
+        localErrors,
+      );
       return;
     }
 
@@ -179,7 +183,11 @@ export function AddressesClient({ initialAddresses, maxAddresses }: { initialAdd
 
     if (Object.keys(res.fields).length > 0) {
       setFields(res.fields);
-      focusFirstError(formRef.current, ["label", "recipient", "phone", "zip", "street", "number", "complement", "district", "city", "state"]);
+      focusFirstError(
+        formRef.current,
+        ["label", "recipient", "phone", "zip", "street", "number", "complement", "district", "city", "state"],
+        res.fields,
+      );
     }
     setFormError(res.error);
   }

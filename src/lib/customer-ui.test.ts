@@ -7,6 +7,7 @@ import {
   addressLines,
   addressTitle,
   EMPTY_ADDRESS,
+  errorKeysInOrder,
   formatPhone,
   formatWait,
   formatZip,
@@ -20,6 +21,7 @@ import {
   UF_LIST,
   validateAddress,
   validateNewPassword,
+  validatePasswordConfirmation,
   validateSignup,
 } from "./customer-ui.ts";
 
@@ -99,7 +101,15 @@ describe("força da senha", () => {
 });
 
 describe("validação do cadastro", () => {
-  const ok = { name: "Ana Teste", email: "ana@exemplo.test", phone: "", password: "feira de domingo", acceptTerms: true, acceptPrivacy: true };
+  const ok = {
+    name: "Ana Teste",
+    email: "ana@exemplo.test",
+    phone: "",
+    password: "feira de domingo",
+    confirmPassword: "feira de domingo",
+    acceptTerms: true,
+    acceptPrivacy: true,
+  };
 
   it("dados certos não têm erro", () => {
     assert.deepEqual(validateSignup(ok), {});
@@ -107,20 +117,52 @@ describe("validação do cadastro", () => {
     assert.deepEqual(validateSignup({ ...ok, phone: "+55 12 99999-0000" }), {});
   });
 
-  it("usa os mesmos textos do servidor", () => {
-    const errors = validateSignup({ name: " ", email: "ana@", phone: "1234", password: "curta", acceptTerms: true, acceptPrivacy: false });
+  it("usa os mesmos textos do servidor e exige confirmação de senha", () => {
+    const errors = validateSignup({
+      name: " ",
+      email: "ana@",
+      phone: "1234",
+      password: "curta",
+      confirmPassword: "",
+      acceptTerms: true,
+      acceptPrivacy: false,
+    });
     assert.equal(errors.name, "Informe seu nome.");
     assert.equal(errors.email, "Informe um e-mail válido.");
     assert.equal(errors.phone, "Informe o WhatsApp com DDD (10 ou 11 números).");
     assert.equal(errors.password, "A senha precisa ter pelo menos 8 caracteres.");
+    assert.equal(errors.confirmPassword, "Confirme sua senha.");
     assert.equal(errors.acceptTerms, "É preciso aceitar os Termos de Uso e a Política de Privacidade.");
     assert.equal(validateSignup({ ...ok, name: "Ana <b>" }).name, "O nome tem caracteres não permitidos.");
   });
 
+  it("valida Confirmar senha vazio ou diferente da senha", () => {
+    assert.deepEqual(validateSignup({ ...ok, confirmPassword: "" }), {
+      confirmPassword: "Confirme sua senha.",
+    });
+    assert.deepEqual(validateSignup({ ...ok, confirmPassword: "feira de sabado" }), {
+      confirmPassword: "As duas senhas não são iguais.",
+    });
+    assert.equal(validatePasswordConfirmation("feira de domingo", ""), "Confirme sua senha.");
+    assert.equal(validatePasswordConfirmation("feira de domingo", "outra senha"), "As duas senhas não são iguais.");
+    assert.equal(validatePasswordConfirmation("feira de domingo", "feira de domingo"), null);
+  });
+
   it("confere a confirmação da nova senha", () => {
     assert.equal(validateNewPassword("feira de domingo", "feira de domingo"), null);
+    assert.equal(validateNewPassword("feira de domingo", ""), "Confirme sua senha.");
     assert.equal(validateNewPassword("feira de domingo", "feira de sabado"), "As duas senhas não são iguais.");
     assert.equal(validateNewPassword("x".repeat(129)), "A senha pode ter no máximo 128 caracteres.");
+  });
+
+  it("filtra só os campos com erro na ordem do formulário (foco no primeiro erro)", () => {
+    const order = ["name", "email", "phone", "password", "confirmPassword", "acceptTerms"];
+    assert.deepEqual(errorKeysInOrder(order, { confirmPassword: "Confirme sua senha." }), ["confirmPassword"]);
+    assert.deepEqual(
+      errorKeysInOrder(order, { acceptTerms: "Aceite obrigatório.", password: "Curta demais.", email: "" }),
+      ["password", "acceptTerms"],
+    );
+    assert.deepEqual(errorKeysInOrder(order, {}), []);
   });
 });
 

@@ -14,6 +14,7 @@ export function SignupForm() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [acceptPrivacy, setAcceptPrivacy] = useState(false);
 
@@ -40,10 +41,18 @@ export function SignupForm() {
     setTopError(null);
     setIsRateLimited(false);
 
-    const localErrors = validateSignup({ name, email, phone, password, acceptTerms, acceptPrivacy });
+    const localErrors = validateSignup({ name, email, phone, password, confirmPassword, acceptTerms, acceptPrivacy });
     if (Object.keys(localErrors).length > 0) {
       setFields(localErrors);
-      focusFirstError(formRef.current, ["name", "email", "phone", "password", "acceptTerms"]);
+      const focusErrors =
+        localErrors.acceptTerms && acceptTerms && !acceptPrivacy
+          ? { ...localErrors, acceptTerms: "", acceptPrivacy: localErrors.acceptTerms }
+          : localErrors;
+      focusFirstError(
+        formRef.current,
+        ["name", "email", "phone", "password", "confirmPassword", "acceptTerms", "acceptPrivacy"],
+        focusErrors,
+      );
       return;
     }
 
@@ -75,7 +84,7 @@ export function SignupForm() {
 
     if (Object.keys(res.fields).length > 0) {
       setFields(res.fields);
-      focusFirstError(formRef.current, ["name", "email", "phone", "password", "acceptTerms"]);
+      focusFirstError(formRef.current, ["name", "email", "phone", "password", "confirmPassword", "acceptTerms"], res.fields);
     }
     setTopError(res.error);
   }
@@ -208,9 +217,25 @@ export function SignupForm() {
         onChange={(e) => {
           setPassword(e.target.value);
           clearField("password");
+          clearField("confirmPassword");
         }}
         error={fields.password}
         strength={{ email, name }}
+      />
+
+      <PasswordField
+        name="confirmPassword"
+        label="Confirmar senha"
+        autoComplete="new-password"
+        maxLength={128}
+        required
+        placeholder="Digite a senha novamente"
+        value={confirmPassword}
+        onChange={(e) => {
+          setConfirmPassword(e.target.value);
+          clearField("confirmPassword");
+        }}
+        error={fields.confirmPassword}
       />
 
       <div className="space-y-1 pt-1">
