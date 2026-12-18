@@ -11,8 +11,13 @@ export const UFS = [
   "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
 ] as const;
 
-const text = (min: number, max: number, message: string) => z.string().trim().min(min, message).max(max, message);
-const optionalText = (max: number, message: string) => z.string().trim().max(max, message).optional().default("");
+// Sem < >, sem caracteres de controle e sem marcas de direção do texto: o endereço pode ir parar em e-mails e PDFs.
+// eslint-disable-next-line no-control-regex
+const FORBIDDEN = /[\u0000-\u001f\u007f<>\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+const clean = (value: string) => !FORBIDDEN.test(value);
+const CLEAN_MESSAGE = "Use só letras, números e pontuação comum (sem < ou >).";
+const text = (min: number, max: number, message: string) => z.string().trim().min(min, message).max(max, message).refine(clean, CLEAN_MESSAGE);
+const optionalText = (max: number, message: string) => z.string().trim().max(max, message).refine(clean, CLEAN_MESSAGE).optional().default("");
 
 export const addressSchema = z.object({
   label: optionalText(40, "O apelido pode ter até 40 letras."),

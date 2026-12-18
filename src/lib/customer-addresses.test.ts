@@ -48,6 +48,15 @@ describe("endereços do cliente", () => {
     assert.equal(addr.addressSchema.safeParse({ ...ok, city: "x".repeat(81) }).success, false);
   });
 
+  it("recusa < > e marcas de direção do texto nos campos livres", () => {
+    for (const field of ["recipient", "label", "street", "number", "complement", "district", "city"]) {
+      for (const bad of ["Rua <b>X</b>", "abc\u202Edef", "abc\u0000def"]) {
+        assert.throws(() => valid({ [field]: bad }), field + " " + JSON.stringify(bad));
+      }
+    }
+    assert.doesNotThrow(() => valid({ street: "Rua São João, nº 5 - fundos" }));
+  });
+
   it("o primeiro endereço vira padrão e pedir padrão troca o anterior", () => {
     const a = addr.createAddress("c1", valid());
     assert.ok(a.ok && a.address.isDefault);
