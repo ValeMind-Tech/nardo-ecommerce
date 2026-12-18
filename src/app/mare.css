@@ -338,3 +338,59 @@ body:has(.delivery-dialog[open]) { overflow: hidden }
   .mare-shelf.full { padding: 0 5px }
   .mare-product h3 { font-size: .91rem }
 }
+
+/* Área do cliente (Maré Premium): superfícies claras sobre Névoa, cantos 18–24 px, sem sobrescrever o tema claro. */
+.conta-panel {
+  background: #ffffffeb;
+  border-radius: 24px;
+  box-shadow: var(--rim), 0 12px 30px -20px #1026522e;
+}
+.conta-card {
+  background: var(--surface);
+  border: 1px solid var(--color-mk-line);
+  border-radius: 18px;
+}
+.conta-nav {
+  background: #ffffffde;
+  border-radius: 22px;
+  box-shadow: var(--rim), 0 10px 24px -18px #10265224;
+  padding: 8px;
+}
+.conta-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--color-mk-ink);
+  white-space: nowrap;
+  transition: background-color .16s, color .16s;
+}
+.conta-nav-link:hover {
+  background: var(--color-mk-action-tint);
+  color: var(--link);
+}
+.conta-nav-link[aria-current="page"] {
+  background: #154cb8;
+  color: #ffffff;
+}
+.conta-skeleton {
+  background: linear-gradient(90deg, #e7eefb 25%, #f4f7ff 50%, #e7eefb 75%);
+  background-size: 200% 100%;
+  border-radius: 12px;
+  animation: conta-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes conta-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .conta-skeleton { animation: none; }
+}
+@media (max-width: 639px) {
+  .conta-panel { border-radius: 20px; }
+  .conta-nav { border-radius: 18px; padding: 6px; }
+}
