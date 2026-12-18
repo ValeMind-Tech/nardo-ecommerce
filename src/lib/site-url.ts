@@ -1,7 +1,12 @@
-import { SITE_URL_ENV } from "./payments/config";
+import { SITE_URL_ENV } from "./payments/config.ts";
 
 function cleanOrigin(value: string): string {
   return value.trim().replace(/\/+$/, "");
+}
+
+function cleanProto(value: string | null | undefined): "http" | "https" | "" {
+  const proto = value?.split(",")[0]?.trim().toLowerCase() ?? "";
+  return proto === "https" || proto === "http" ? proto : "";
 }
 
 function originFromHeaders(get: (name: string) => string | null | undefined): string {
@@ -9,7 +14,7 @@ function originFromHeaders(get: (name: string) => string | null | undefined): st
   if (envUrl && envUrl.trim()) return cleanOrigin(envUrl);
 
   const host = get("x-forwarded-host")?.split(",")[0]?.trim() || get("host")?.trim() || "localhost:3000";
-  const forwardedProto = get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const forwardedProto = cleanProto(get("x-forwarded-proto"));
   const isLocal = host.startsWith("localhost") || host.startsWith("127.");
   const proto = forwardedProto || (isLocal ? "http" : "https");
   return `${proto}://${host}`;
