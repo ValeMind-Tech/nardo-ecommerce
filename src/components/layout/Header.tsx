@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowRight, ChevronDown, Menu, ShoppingCart, X } from "lucide-react";
+import { ArrowRight, ChevronDown, Menu, ShoppingCart, UserRound, X } from "lucide-react";
+import { useCustomer } from "@/components/account/CustomerProvider";
 import { useCart } from "@/components/cart/CartProvider";
 import { CategoryIcon } from "@/components/home/CategoryIcon";
 import { useCatalog } from "@/components/catalog/CatalogProvider";
@@ -81,6 +82,7 @@ function CartButton({ className = "" }: { className?: string }) {
 
 export function Header() {
   const pathname = usePathname();
+  const { enabled: accountEnabled, customer } = useCustomer();
   const { saved } = useShopper();
   const { categories, categoryPhotos } = useCatalog();
   const roots = categories.filter((category) => !category.parentSlug);
@@ -181,6 +183,16 @@ export function Header() {
                 ) : null}
               </Link>
             ))}
+            {accountEnabled ? (
+              <Link
+                href={customer ? "/conta" : "/conta/entrar"}
+                aria-current={pathname.startsWith("/conta") ? "page" : undefined}
+                className={navLink}
+              >
+                <UserRound className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {customer ? "Minha conta" : "Entrar"}
+              </Link>
+            ) : null}
           </nav>
           <div className="justify-self-end"><StoreStatus variant="chip" /></div>
         </div>
@@ -272,6 +284,18 @@ export function Header() {
                   </Link>
                 </li>
               ))}
+              {accountEnabled ? (
+                <li>
+                  <Link
+                    href={customer ? "/conta" : "/conta/entrar"}
+                    onClick={() => setMenuOpen(false)}
+                    className="flex min-h-11 items-center gap-1.5 font-semibold text-cobalt-700 hover:underline"
+                  >
+                    <UserRound className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {customer ? "Minha conta" : "Entrar"}
+                  </Link>
+                </li>
+              ) : null}
             </ul>
             <p className={`${SHELL} border-t border-mk-line py-3 text-[13px]`}>
               <StoreStatus tone="light" />

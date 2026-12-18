@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Heart, House, LayoutGrid, ShoppingCart } from "lucide-react";
+import { Heart, House, LayoutGrid, ShoppingCart, UserRound } from "lucide-react";
+import { useCustomer } from "@/components/account/CustomerProvider";
 import { useCart } from "@/components/cart/CartProvider";
 import { useShopper } from "@/components/shopper/ShopperProvider";
 import { ExploreIcon } from "@/components/video/ExploreIcon";
@@ -20,10 +21,12 @@ const Badge = ({ children }: { children: React.ReactNode }) => (
 
 export function MobileTabBar() {
   const pathname = usePathname();
+  const { enabled: accountEnabled, customer } = useCustomer();
   const { subtotal, totalUnits, openCart, hydrated } = useCart();
   const { saved } = useShopper();
   const color = (active: boolean) => (active ? "text-cobalt-700 font-semibold" : "text-mk-soft");
   const onVideos = pathname.startsWith("/videos");
+  const onAccount = pathname.startsWith("/conta");
 
   // A página de produto tem a própria barra de compra no lugar desta.
   if (pathname.startsWith("/produto/")) return null;
@@ -33,7 +36,7 @@ export function MobileTabBar() {
       aria-label="Navegação principal"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-mk-line bg-white px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_2px_rgb(0_0_0/0.06)] lg:hidden"
     >
-      <div className="mx-auto flex max-w-lg items-stretch gap-1 py-1.5">
+      <div className={`mx-auto flex max-w-lg items-stretch py-1.5 ${accountEnabled ? "gap-0.5" : "gap-1"}`}>
         <Link href="/" aria-current={pathname === "/" ? "page" : undefined} className={`${tab} ${color(pathname === "/")}`}>
           <House className="h-5 w-5" strokeWidth={pathname === "/" ? 2.25 : 1.75} aria-hidden="true" />
           Início
@@ -61,6 +64,17 @@ export function MobileTabBar() {
           </span>
           Lista
         </Link>
+        {accountEnabled ? (
+          <Link
+            href={customer ? "/conta" : "/conta/entrar"}
+            aria-label={customer ? "Minha conta" : "Entrar na conta"}
+            aria-current={onAccount ? "page" : undefined}
+            className={`${tab} ${color(onAccount)}`}
+          >
+            <UserRound className="h-5 w-5" strokeWidth={onAccount ? 2.25 : 1.75} aria-hidden="true" />
+            {customer ? "Conta" : "Entrar"}
+          </Link>
+        ) : null}
         <button type="button" onClick={openCart} className={`${tab} text-mk-ink`}>
           <span className="relative">
             <ShoppingCart className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
