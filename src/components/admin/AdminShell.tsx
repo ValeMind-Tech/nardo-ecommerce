@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
   Clapperboard,
+  CreditCard,
   ExternalLink,
   Images,
   LayoutDashboard,
@@ -25,6 +26,7 @@ import { logoutAction } from "@/app/admin/actions";
 const NAV = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/pedidos", label: "Pedidos", icon: ShoppingBag },
+  { href: "/admin/pagamentos", label: "Pagamentos", icon: CreditCard },
   { href: "/admin/vitrine", label: "Vitrine", icon: Store },
   { href: "/admin/produtos", label: "Produtos", icon: Package },
   { href: "/admin/categorias", label: "Categorias", icon: LayoutGrid },

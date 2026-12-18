@@ -2,7 +2,23 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, CheckCircle2, Copy, MessageCircle, Minus, Plus, ShoppingBag, Tag, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  Copy,
+  CreditCard,
+  Loader2,
+  Lock,
+  MessageCircle,
+  Minus,
+  Plus,
+  QrCode,
+  ShieldCheck,
+  ShoppingBag,
+  Tag,
+  X,
+} from "lucide-react";
 import { DeliveryFields, deliveryAddress, useDelivery } from "@/components/layout/Delivery";
 import { MinOrderCloser } from "@/components/cart/CartBoosters";
 import { useCart } from "@/components/cart/CartProvider";
@@ -23,8 +39,21 @@ const PANEL = "premium-checkout bg-white rounded-[22px]";
 const FIELD =
   "mt-1.5 h-12 w-full rounded-[4px] border border-mk-soft/80 bg-white px-3.5 text-[16px] text-mk-ink placeholder:text-mk-soft focus:border-cobalt-700 focus:outline-none focus:ring-1 focus:ring-cobalt-700";
 const LABEL = "block text-[14px] font-semibold text-mk-ink";
+const CHOICE =
+  "flex cursor-pointer items-start gap-3 rounded-[4px] border border-mk-soft/50 bg-white p-3 transition-colors hover:border-cobalt-700 has-[:checked]:border-cobalt-700 has-[:checked]:bg-cobalt-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt-700";
+const METHOD_CHOICE =
+  "flex cursor-pointer flex-col gap-0.5 rounded-[4px] border border-mk-soft/50 bg-white px-3 py-2.5 text-left transition-colors hover:border-cobalt-700 has-[:checked]:border-cobalt-700 has-[:checked]:bg-cobalt-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt-700";
 
 const PAYMENTS: PaymentPreference[] = ["Pix", "Cartão", "Dinheiro", "A combinar"];
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type PayMode = "online" | "whatsapp";
+type OnlineMethod = "checkout_pro" | "pix" | "card";
+const ONLINE_METHOD_TO_MODE: Record<OnlineMethod, "mercadopago" | "pix" | "card"> = {
+  checkout_pro: "mercadopago",
+  pix: "pix",
+  card: "card",
+};
 
 /** Caixa de cupom: o resultado vem calculado de fora, a caixa só coleta o código e mostra o estado. */
 function CouponBox({ result, onApply, onRemove }: { result: PromoResult; onApply: (code: string) => void; onRemove: () => void }) {
@@ -109,16 +138,21 @@ function Panel({ title, children, className = "" }: { title: string; children: R
 export default function CheckoutPage() {
   const { items, subtotal, totalUnits, updateQuantity, removeItem, clearCart, hydrated } = useCart();
   const { recordOrder } = useShopper();
-  const { store, promos, delivery: deliverySettings } = useCatalog();
+  const { store, promos, delivery: deliverySettings, payments } = useCatalog();
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [city, setCity] = useState("");
   const delivery = useDelivery();
   const fulfillment = delivery.value.method;
+  const [payMode, setPayMode] = useState<PayMode>(payments.online ? "online" : "whatsapp");
+  const [onlineMethod, setOnlineMethod] = useState<OnlineMethod>("checkout_pro");
   const [payment, setPayment] = useState<PaymentPreference>("Pix");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [redirecting, setRedirecting] = useState<string | null>(null);
   const [submittedSummary, setSubmittedSummary] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [couponCode, setCouponCode] = useState("");
@@ -127,9 +161,13 @@ export default function CheckoutPage() {
 
   const meetsMin = subtotal >= store.wholesaleMinOrder;
   const pieces = `${totalUnits} ${totalUnits === 1 ? "peça" : "peças"}`;
+  const online = payments.online && payMode === "online";
+  const availableMethod: OnlineMethod =
+    onlineMethod === "card" && !payments.card ? "checkout_pro" : onlineMethod === "pix" && !payments.pix ? "checkout_pro" : onlineMethod;
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
     if (items.length === 0) {
       setError("Adicione pelo menos um produto antes de enviar o pedido.");
       return;
@@ -144,40 +182,93 @@ export default function CheckoutPage() {
       document.getElementById("customer-phone")?.focus();
       return;
     }
+    if (online && !EMAIL_PATTERN.test(email.trim())) {
+      setError("Informe um e-mail válido para o pagamento online (usado no comprovante).");
+      document.getElementById("customer-email")?.focus();
+      return;
+    }
+    if (online && !meetsMin) {
+      setError(
+        `O pedido mínimo para pagamento online é ${formatBRL(store.wholesaleMinOrder)}. Complete o carrinho ou escolha pagar combinando pelo WhatsApp.`,
+      );
+      return;
+    }
 
     if (!event.currentTarget.reportValidity()) return;
     setError("");
-    const summary = buildOrderSummaryText(
-      store,
-      items,
-      { name, phone, city: fulfillment === "retirada" ? city : "", address: deliveryAddress(delivery.value), fulfillment, payment, notes },
-      coupon.status === "applied" ? { code: coupon.promo.code, discount: coupon.discount } : undefined,
-      deliverySettings,
-    );
-    setSubmittedSummary(summary);
-    const orderPayload = {
-      items: items.map(({ productId, variant, quantity }) => ({ productId, variant, quantity })),
-      customer: {
-        name,
-        phone,
-        city: fulfillment === "retirada" ? city : delivery.value.city,
-        address: deliveryAddress(delivery.value),
-      },
-      fulfillment,
-      payment,
-      notes,
-      couponCode: coupon.status === "applied" ? coupon.promo.code : "",
+
+    const customer = {
+      name,
+      phone,
+      email: email.trim(),
+      city: fulfillment === "retirada" ? city : delivery.value.city,
+      address: deliveryAddress(delivery.value),
     };
-    void fetch("/api/orders", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(orderPayload),
-      keepalive: true,
-    }).catch(() => {
-      // O pedido no WhatsApp continua mesmo se o registro falhar.
-    });
-    window.open(buildWhatsAppUrl(summary, store), "_blank", "noopener,noreferrer");
-    recordOrder(items.map(({ productId, variant, quantity }) => ({ productId, variant, quantity })));
+
+    if (!online) {
+      const summary = buildOrderSummaryText(
+        store,
+        items,
+        { name, phone, city: fulfillment === "retirada" ? city : "", address: deliveryAddress(delivery.value), fulfillment, payment, notes },
+        coupon.status === "applied" ? { code: coupon.promo.code, discount: coupon.discount } : undefined,
+        deliverySettings,
+      );
+      setSubmittedSummary(summary);
+      const orderPayload = {
+        items: items.map(({ productId, variant, quantity }) => ({ productId, variant, quantity })),
+        customer: { name, phone, city: customer.city, address: customer.address },
+        fulfillment,
+        payment,
+        paymentMode: "whatsapp",
+        notes,
+        couponCode: coupon.status === "applied" ? coupon.promo.code : "",
+      };
+      void fetch("/api/orders", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(orderPayload),
+        keepalive: true,
+      }).catch(() => {
+        // O pedido no WhatsApp continua mesmo se o registro falhar.
+      });
+      window.open(buildWhatsAppUrl(summary, store), "_blank", "noopener,noreferrer");
+      recordOrder(items.map(({ productId, variant, quantity }) => ({ productId, variant, quantity })));
+      return;
+    }
+
+    const method = availableMethod;
+    setSubmitting(true);
+    try {
+      const orderPayload = {
+        items: items.map(({ productId, variant, quantity }) => ({ productId, variant, quantity })),
+        customer,
+        fulfillment,
+        payment: payment,
+        paymentMode: ONLINE_METHOD_TO_MODE[method],
+        notes,
+        couponCode: coupon.status === "applied" ? coupon.promo.code : "",
+      };
+      const response = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(orderPayload),
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { ok?: boolean; error?: string; redirectUrl?: string }
+        | null;
+      if (!response.ok || !data?.ok || !data.redirectUrl) {
+        setError(data?.error || "Não foi possível iniciar o pagamento. Tente novamente.");
+        setSubmitting(false);
+        return;
+      }
+      setRedirecting(data.redirectUrl);
+      clearCart();
+      recordOrder(items.map(({ productId, variant, quantity }) => ({ productId, variant, quantity })));
+      window.location.assign(data.redirectUrl);
+    } catch {
+      setError("Não foi possível conectar ao servidor. Verifique sua internet e tente novamente.");
+      setSubmitting(false);
+    }
   }
 
   async function handleCopy() {
@@ -195,6 +286,26 @@ export default function CheckoutPage() {
     return (
       <div className="mx-auto max-w-[80rem] px-4 py-8 sm:px-8">
         <div className="h-40 animate-pulse rounded-[6px] bg-white/70" />
+      </div>
+    );
+  }
+
+  if (redirecting) {
+    return (
+      <div className="mx-auto max-w-[80rem] px-4 py-8 sm:px-8">
+        <div className={`${PANEL} mx-auto max-w-lg px-6 py-10 text-center`}>
+          <Loader2 className="mx-auto h-8 w-8 animate-spin text-cobalt-700" aria-hidden="true" />
+          <h1 className="mt-4 text-[22px] font-semibold text-mk-ink">Encaminhando para o pagamento…</h1>
+          <p className="mt-2 text-[14px] text-mk-soft">
+            Estamos abrindo a etapa segura de pagamento do seu pedido. Se a página não abrir sozinha, use o botão abaixo.
+          </p>
+          <a
+            href={redirecting}
+            className="mt-6 inline-flex h-12 items-center rounded-[4px] bg-cobalt-700 px-6 text-[15px] font-semibold text-white transition-colors hover:bg-cobalt-800"
+          >
+            Continuar para o pagamento
+          </a>
+        </div>
       </div>
     );
   }
@@ -233,11 +344,18 @@ export default function CheckoutPage() {
           Continuar comprando
         </Link>
         <h1 className="mt-1 text-[22px] font-semibold leading-7 text-mk-ink sm:text-[24px]">Finalizar pedido</h1>
-        <p className="mt-1 max-w-2xl text-[14px] text-mk-soft">
-          Sem cobrança online. A lista vai pronta para o WhatsApp{" "}
-          <strong className="tabular-nums font-semibold text-mk-ink">{store.whatsappDisplay}</strong>, que confirma estoque e
-          pagamento.
-        </p>
+        {payments.online ? (
+          <p className="mt-1 max-w-2xl text-[14px] text-mk-soft">
+            Pague online pelo <strong className="font-semibold text-mk-ink">Mercado Pago</strong> — Pix, cartão ou boleto — ou
+            combine o pagamento pelo WhatsApp com a loja.
+          </p>
+        ) : (
+          <p className="mt-1 max-w-2xl text-[14px] text-mk-soft">
+            Sem cobrança online. A lista vai pronta para o WhatsApp{" "}
+            <strong className="tabular-nums font-semibold text-mk-ink">{store.whatsappDisplay}</strong>, que confirma estoque e
+            pagamento.
+          </p>
+        )}
       </div>
 
       {submittedSummary ? (
@@ -290,96 +408,229 @@ export default function CheckoutPage() {
 
       <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-4">
         <div className="space-y-3">
-        <form id="checkout-form" onSubmit={handleSubmit} noValidate className="space-y-3">
-          <Panel title="Seus dados">
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label htmlFor="customer-name" className={LABEL}>
-                  Nome ou nome da loja <span className="font-normal text-mk-soft">(obrigatório)</span>
-                </label>
-                <input
-                  id="customer-name"
-                  type="text"
-                  required
-                  autoComplete="name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Ex.: Maria Silva / Loja Central"
-                  className={FIELD}
-                />
-              </div>
-              <div>
-                <label htmlFor="customer-phone" className={LABEL}>
-                  WhatsApp com DDD <span className="font-normal text-mk-soft">(obrigatório)</span>
-                </label>
-                <input
-                  id="customer-phone"
-                  type="tel"
-                  required
-                  autoComplete="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="(12) 99999-9999"
-                  className={FIELD}
-                />
-              </div>
-              {fulfillment === "retirada" && <div>
-                <label htmlFor="customer-city" className={LABEL}>
-                  Cidade e bairro
-                </label>
-                <input
-                  id="customer-city"
-                  type="text"
-                  autoComplete="address-level2"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  placeholder="Ex.: Aparecida, Centro"
-                  className={FIELD}
-                />
-              </div>}
-            </div>
-          </Panel>
-
-          <Panel title="Forma de entrega">
-            <DeliveryFields {...delivery} />
-          </Panel>
-
-          <Panel title="Pagamento">
-            <fieldset className="mt-1">
-              <legend className="text-[14px] text-mk-soft">Forma preferida, combinada no WhatsApp ou na loja</legend>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {PAYMENTS.map((opt) => (
-                  <label
-                    key={opt}
-                    className="inline-flex min-h-11 items-center rounded-[4px] border border-mk-soft/50 bg-white px-4 text-[14px] font-medium text-mk-ink transition-colors hover:border-cobalt-700 has-[:checked]:border-cobalt-700 has-[:checked]:text-cobalt-700 has-[:checked]:shadow-[inset_0_0_0_1px_var(--color-cobalt-700)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt-700"
-                  >
-                    <input
-                      type="radio"
-                      name="payment"
-                      value={opt}
-                      checked={payment === opt}
-                      onChange={() => setPayment(opt)}
-                      className="sr-only"
-                    />
-                    {opt}
+          <form id="checkout-form" onSubmit={handleSubmit} noValidate className="space-y-3">
+            <Panel title="Seus dados">
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <label htmlFor="customer-name" className={LABEL}>
+                    Nome ou nome da loja <span className="font-normal text-mk-soft">(obrigatório)</span>
                   </label>
-                ))}
+                  <input
+                    id="customer-name"
+                    type="text"
+                    required
+                    autoComplete="name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Ex.: Maria Silva / Loja Central"
+                    className={FIELD}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="customer-phone" className={LABEL}>
+                    WhatsApp com DDD <span className="font-normal text-mk-soft">(obrigatório)</span>
+                  </label>
+                  <input
+                    id="customer-phone"
+                    type="tel"
+                    required
+                    autoComplete="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="(12) 99999-9999"
+                    className={FIELD}
+                  />
+                </div>
+                {fulfillment === "retirada" && (
+                  <div>
+                    <label htmlFor="customer-city" className={LABEL}>
+                      Cidade e bairro
+                    </label>
+                    <input
+                      id="customer-city"
+                      type="text"
+                      autoComplete="address-level2"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder="Ex.: Aparecida, Centro"
+                      className={FIELD}
+                    />
+                  </div>
+                )}
               </div>
-            </fieldset>
-            <label htmlFor="customer-notes" className={`${LABEL} mt-5`}>
-              Observações <span className="font-normal text-mk-soft">(modelos de celular, cores, horário de retirada)</span>
-            </label>
-            <textarea
-              id="customer-notes"
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Ex.: Nas películas 3D separar 5 para iPhone 14 e 5 para Samsung A55."
-              className={`${FIELD} h-auto py-3`}
-            />
-          </Panel>
-        </form>
-        {meetsMin ? null : <MinOrderCloser className="sm:rounded-[6px]" />}
+            </Panel>
+
+            <Panel title="Forma de entrega">
+              <DeliveryFields {...delivery} />
+            </Panel>
+
+            <Panel title="Pagamento">
+              {payments.online ? (
+                <fieldset className="mt-1">
+                  <legend className="text-[14px] text-mk-soft">Escolha como quer pagar</legend>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    <label className={CHOICE}>
+                      <input
+                        type="radio"
+                        name="payMode"
+                        value="online"
+                        checked={payMode === "online"}
+                        onChange={() => {
+                          setPayMode("online");
+                          setError("");
+                        }}
+                        className="sr-only"
+                      />
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-cobalt-100 text-cobalt-700">
+                        <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[14px] font-semibold text-mk-ink">Pagar online agora</span>
+                        <span className="block text-[12px] leading-4 text-mk-soft">
+                          Pix, cartão ou boleto pelo Mercado Pago. A loja é avisada na hora.
+                        </span>
+                      </span>
+                    </label>
+                    <label className={CHOICE}>
+                      <input
+                        type="radio"
+                        name="payMode"
+                        value="whatsapp"
+                        checked={payMode === "whatsapp"}
+                        onChange={() => {
+                          setPayMode("whatsapp");
+                          setError("");
+                        }}
+                        className="sr-only"
+                      />
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-mk-deal/[0.08] text-mk-deal">
+                        <MessageCircle className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[14px] font-semibold text-mk-ink">Combinar pelo WhatsApp</span>
+                        <span className="block text-[12px] leading-4 text-mk-soft">
+                          A loja confirma estoque, frete e pagamento na conversa.
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                </fieldset>
+              ) : null}
+
+              {online ? (
+                <>
+                  <fieldset className="mt-4">
+                    <legend className="text-[14px] font-semibold text-mk-ink">Forma de pagamento online</legend>
+                    <div className={`mt-2 grid gap-2 ${payments.card ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+                      <label className={METHOD_CHOICE}>
+                        <input
+                          type="radio"
+                          name="onlineMethod"
+                          value="checkout_pro"
+                          checked={availableMethod === "checkout_pro"}
+                          onChange={() => setOnlineMethod("checkout_pro")}
+                          className="sr-only"
+                        />
+                        <span className="text-[14px] font-semibold text-mk-ink">Mercado Pago</span>
+                        <span className="text-[12px] leading-4 text-mk-soft">Pix, cartão ou boleto na página segura</span>
+                      </label>
+                      {payments.pix ? (
+                        <label className={METHOD_CHOICE}>
+                          <input
+                            type="radio"
+                            name="onlineMethod"
+                            value="pix"
+                            checked={availableMethod === "pix"}
+                            onChange={() => setOnlineMethod("pix")}
+                            className="sr-only"
+                          />
+                          <span className="text-[14px] font-semibold text-mk-ink">Pix agora</span>
+                          <span className="text-[12px] leading-4 text-mk-soft">QR Code gerado nesta loja</span>
+                        </label>
+                      ) : null}
+                      {payments.card ? (
+                        <label className={METHOD_CHOICE}>
+                          <input
+                            type="radio"
+                            name="onlineMethod"
+                            value="card"
+                            checked={availableMethod === "card"}
+                            onChange={() => setOnlineMethod("card")}
+                            className="sr-only"
+                          />
+                          <span className="text-[14px] font-semibold text-mk-ink">Cartão agora</span>
+                          <span className="text-[12px] leading-4 text-mk-soft">Crédito ou débito aqui no site</span>
+                        </label>
+                      ) : null}
+                    </div>
+                  </fieldset>
+
+                  <div className="mt-4">
+                    <label htmlFor="customer-email" className={LABEL}>
+                      E-mail para o comprovante <span className="font-normal text-mk-soft">(obrigatório)</span>
+                    </label>
+                    <input
+                      id="customer-email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      inputMode="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="voce@email.com"
+                      className={FIELD}
+                    />
+                    <p className="mt-1 text-[12px] leading-4 text-mk-soft">
+                      O Mercado Pago usa o e-mail para o comprovante e a confirmação do pagamento.
+                    </p>
+                  </div>
+
+                  <p className="mt-3 flex items-start gap-2 rounded-[4px] border border-mk-line bg-mk-ground/40 px-3 py-2.5 text-[13px] leading-5 text-mk-soft">
+                    <Lock className="mt-0.5 h-4 w-4 shrink-0 text-cobalt-700" aria-hidden="true" />
+                    <span>
+                      Pagamento processado em ambiente seguro do Mercado Pago. O pedido fica registrado e você acompanha o
+                      status nesta loja.
+                    </span>
+                  </p>
+                </>
+              ) : (
+                <fieldset className="mt-1">
+                  <legend className="text-[14px] text-mk-soft">Forma preferida, combinada no WhatsApp ou na loja</legend>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {PAYMENTS.map((opt) => (
+                      <label
+                        key={opt}
+                        className="inline-flex min-h-11 items-center rounded-[4px] border border-mk-soft/50 bg-white px-4 text-[14px] font-medium text-mk-ink transition-colors hover:border-cobalt-700 has-[:checked]:border-cobalt-700 has-[:checked]:text-cobalt-700 has-[:checked]:shadow-[inset_0_0_0_1px_var(--color-cobalt-700)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt-700"
+                      >
+                        <input
+                          type="radio"
+                          name="payment"
+                          value={opt}
+                          checked={payment === opt}
+                          onChange={() => setPayment(opt)}
+                          className="sr-only"
+                        />
+                        {opt}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+
+              <label htmlFor="customer-notes" className={`${LABEL} mt-5`}>
+                Observações <span className="font-normal text-mk-soft">(modelos de celular, cores, horário de retirada)</span>
+              </label>
+              <textarea
+                id="customer-notes"
+                rows={3}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Ex.: Nas películas 3D separar 5 para iPhone 14 e 5 para Samsung A55."
+                className={`${FIELD} h-auto py-3`}
+              />
+            </Panel>
+          </form>
+          {meetsMin ? null : <MinOrderCloser className="sm:rounded-[6px]" />}
         </div>
 
         <aside aria-labelledby="resumo-titulo" className={`${PANEL} p-4 sm:p-6 lg:sticky lg:top-32`}>
@@ -464,10 +715,20 @@ export default function CheckoutPage() {
             </div>
           </dl>
 
+          {online && fulfillment !== "retirada" ? (
+            <p className="mt-2 rounded-[4px] bg-mk-ground/60 px-3 py-2 text-[12px] leading-4 text-mk-soft">
+              O valor do pagamento online é só dos produtos. O frete é combinado com a loja pelo WhatsApp.
+            </p>
+          ) : null}
+
           <div className="mt-3">
             <TesseraMeter subtotal={subtotal} />
             {meetsMin ? null : (
-              <p className="mt-1 text-[13px] text-mk-soft">Abaixo do mínimo você ainda pode enviar e consultar a condição.</p>
+              <p className="mt-1 text-[13px] text-mk-soft">
+                {online
+                  ? `Para pagar online, complete o mínimo de ${formatBRL(store.wholesaleMinOrder)} ou escolha pagar pelo WhatsApp.`
+                  : "Abaixo do mínimo você ainda pode enviar e consultar a condição."}
+              </p>
             )}
           </div>
 
@@ -477,15 +738,46 @@ export default function CheckoutPage() {
             </p>
           ) : null}
 
-          <button
-            type="submit"
-            form="checkout-form"
-            className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-[4px] bg-whatsapp px-4 text-[15px] font-semibold text-white transition-colors hover:bg-whatsapp-dark active:bg-whatsapp-dark"
-          >
-            <MessageCircle className="h-5 w-5" aria-hidden="true" />
-            Enviar pedido no WhatsApp
-          </button>
-          <p className="mt-2 text-center text-[12px] text-mk-soft">Pix, cartão ou dinheiro, combinado com a loja.</p>
+          {online ? (
+            <>
+              <button
+                type="submit"
+                form="checkout-form"
+                disabled={submitting}
+                className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-[4px] bg-cobalt-700 px-4 text-[15px] font-semibold text-white transition-colors hover:bg-cobalt-800 active:bg-cobalt-800 disabled:cursor-wait disabled:opacity-70"
+              >
+                {submitting ? (
+                  <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                ) : availableMethod === "pix" ? (
+                  <QrCode className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <CreditCard className="h-5 w-5" aria-hidden="true" />
+                )}
+                {submitting
+                  ? "Preparando pagamento..."
+                  : availableMethod === "pix"
+                    ? "Gerar Pix do pedido"
+                    : availableMethod === "card"
+                      ? "Continuar para pagar com cartão"
+                      : "Ir para o pagamento seguro"}
+              </button>
+              <p className="mt-2 text-center text-[12px] text-mk-soft">
+                Pagamento pelo Mercado Pago. O status é confirmado nesta loja.
+              </p>
+            </>
+          ) : (
+            <>
+              <button
+                type="submit"
+                form="checkout-form"
+                className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-[4px] bg-whatsapp px-4 text-[15px] font-semibold text-white transition-colors hover:bg-whatsapp-dark active:bg-whatsapp-dark"
+              >
+                <MessageCircle className="h-5 w-5" aria-hidden="true" />
+                Enviar pedido no WhatsApp
+              </button>
+              <p className="mt-2 text-center text-[12px] text-mk-soft">Pix, cartão ou dinheiro, combinado com a loja.</p>
+            </>
+          )}
         </aside>
       </div>
     </div>

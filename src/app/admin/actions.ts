@@ -13,6 +13,7 @@ import {
   deletePromo,
   deleteReel,
   findAdminUser,
+  findOrderById,
   findProductById,
   insertCategory,
   insertProduct,
@@ -21,18 +22,24 @@ import {
   nextProductId,
   productSlugExists,
   readSettings,
+  recordPaymentEvent,
   reorderProducts,
   updateAdminUserPassword,
   updateCategory,
+  updateOrderPayment,
   updateProduct,
   upsertCampaign,
   upsertPromo,
   upsertReel,
   updateOrderStatus,
   writeAppearance,
+  writePayments,
   writeSettings,
   writeStorefront,
 } from "@/lib/db";
+import { getMercadoPagoConfig, isMercadoPagoConfigured } from "@/lib/payments/config";
+import { cancelMercadoPagoPayment, refundMercadoPagoPayment, testMercadoPagoConnection } from "@/lib/payments/mercadopago";
+import { applyMercadoPagoPayment } from "@/lib/payments/service";
 import { saveImage, saveVideo } from "@/lib/uploads";
 
 export type ActionState = { error?: string; success?: string } | null;
@@ -472,12 +479,136 @@ export async function orderStatusAction(form: FormData) {
   await requireAdminAction();
   const id = text(form, "id");
   const status = text(form, "status");
+
+  if (id && status === "cancelado") {
+    const order = findOrderById(id);
+    if (order?.paymentStatus === "pago") {
+      revalidatePath("/admin");
+      revalidatePath("/admin/pedidos");
+      redirect(
+        `/admin/pedidos?erro=${encodeURIComponent(
+          "Este pedido tem pagamento aprovado no Mercado Pago. Estorne o pagamento antes de cancelar o pedido.",
+        )}`,
+      );
+    }
+    // Cancela também o pagamento pendente no Mercado Pago, para o cliente não pagar um pedido cancelado.
+    if (order && (order.paymentStatus === "pendente" || order.paymentStatus === "em_analise") && order.mpPaymentId) {
+      const config = getMercadoPagoConfig();
+      if (isMercadoPagoConfigured(config)) {
+        try {
+          const payment = await cancelMercadoPagoPayment(order.mpPaymentId, config);
+          applyMercadoPagoPayment(order, payment, { source: "admin", eventType: "cancelamento" });
+        } catch (error) {
+          recordPaymentEvent({
+            orderId: order.id,
+            mpPaymentId: order.mpPaymentId,
+            eventType: "cancelamento",
+            outcome: "erro",
+            message: error instanceof Error ? error.message : "Erro ao cancelar o pagamento pendente no Mercado Pago.",
+          });
+        }
+      }
+    }
+  }
+
   if (id && (status === "novo" || status === "concluido" || status === "cancelado")) {
     updateOrderStatus(id, status);
   }
   revalidatePath("/admin");
   revalidatePath("/admin/pedidos");
+  revalidatePath("/admin/pagamentos");
   redirect(`/admin/pedidos?atualizado=1${status === "cancelado" ? "&status=cancelado" : ""}`);
+}
+
+/** Estorna no Mercado Pago o pagamento inteiro de um pedido aprovado. */
+export async function refundOrderPaymentAction(form: FormData) {
+  await requireAdminAction();
+  const id = text(form, "id");
+  const order = id ? findOrderById(id) : undefined;
+  if (!order) {
+    redirect(`/admin/pedidos?erro=${encodeURIComponent("Pedido não encontrado.")}`);
+  }
+  if (order.paymentStatus !== "pago" || !order.mpPaymentId) {
+    redirect(
+      `/admin/pedidos?erro=${encodeURIComponent("Só é possível estornar pedidos com pagamento aprovado no Mercado Pago.")}`,
+    );
+  }
+  const config = getMercadoPagoConfig();
+  if (!isMercadoPagoConfigured(config)) {
+    redirect(`/admin/pedidos?erro=${encodeURIComponent("Mercado Pago não está configurado neste servidor.")}`);
+  }
+
+  let refund: { id: string; status: string } | null = null;
+  let failure = "";
+  try {
+    refund = await refundMercadoPagoPayment(order.mpPaymentId, config);
+  } catch (error) {
+    failure = error instanceof Error ? error.message : "Erro ao estornar no Mercado Pago.";
+  }
+  if (failure || !refund) {
+    const message = failure || "Erro ao estornar no Mercado Pago.";
+    recordPaymentEvent({
+      orderId: order.id,
+      mpPaymentId: order.mpPaymentId,
+      eventType: "estorno-admin",
+      mpStatus: "refund_error",
+      outcome: "erro",
+      message,
+    });
+    revalidatePath("/admin/pedidos");
+    revalidatePath("/admin/pagamentos");
+    redirect(`/admin/pedidos?erro=${encodeURIComponent(message)}`);
+  }
+
+  const done = !refund.status || refund.status === "approved";
+  updateOrderPayment(order.id, {
+    paymentStatus: done ? "estornado" : "em_analise",
+    paymentDetail: done ? "refunded" : "refund_pending",
+  });
+  recordPaymentEvent({
+    orderId: order.id,
+    mpPaymentId: order.mpPaymentId,
+    eventType: "estorno-admin",
+    mpStatus: done ? "refunded" : "refund_pending",
+    mpStatusDetail: refund.status,
+    amount: order.total,
+    outcome: "atualizado",
+    message: `Estorno solicitado no painel${refund.id ? ` (estorno ${refund.id})` : ""}.`,
+  });
+  revalidatePath("/admin");
+  revalidatePath("/admin/pedidos");
+  revalidatePath("/admin/pagamentos");
+  redirect(`/admin/pedidos?estorno=${done ? "1" : "pendente"}`);
+}
+
+/* ---------- Pagamentos (Mercado Pago) ---------- */
+
+export async function paymentsSettingsAction(form: FormData) {
+  await requireAdminAction();
+  writePayments({ onlineEnabled: checked(form, "onlineEnabled") });
+  refresh();
+  revalidatePath("/admin/pagamentos");
+  redirect("/admin/pagamentos?salvo=1");
+}
+
+/** Testa o Access Token consultando a conta do Mercado Pago. */
+export async function testPaymentsAction() {
+  await requireAdminAction();
+  const config = getMercadoPagoConfig();
+  let destination = `/admin/pagamentos?teste=erro&msg=${encodeURIComponent("Credenciais do Mercado Pago não configuradas.")}`;
+  if (isMercadoPagoConfigured(config)) {
+    try {
+      const account = await testMercadoPagoConnection(config);
+      const name = account.nickname || account.email || "conta conectada";
+      destination = `/admin/pagamentos?teste=ok&conta=${encodeURIComponent(name)}`;
+    } catch (error) {
+      destination = `/admin/pagamentos?teste=erro&msg=${encodeURIComponent(
+        error instanceof Error ? error.message : "Falha ao consultar o Mercado Pago.",
+      )}`;
+    }
+  }
+  revalidatePath("/admin/pagamentos");
+  redirect(destination);
 }
 
 /* ---------- Vitrine ---------- */

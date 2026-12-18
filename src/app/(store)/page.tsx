@@ -70,7 +70,7 @@ export default function HomePage() {
       </div>
 
       <div className="nv-defer">
-        <TrustRow store={catalog.store} />
+        <TrustRow store={catalog.store} onlinePayments={catalog.payments.online} />
       </div>
     </>
   );
