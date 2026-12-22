@@ -2,6 +2,7 @@ export const SESSION_COOKIE = "nv_admin_session";
 export const DEVICE_COOKIE = "nv_device";
 export const CUSTOMER_COOKIE = "nv_customer";
 export const CUSTOMER_DEVICE_COOKIE = "nv_cdevice";
+export const CUSTOMER_SIGNUP_COOKIE = "nv_csignup";
 
 /** O prefixo __Host- exige Secure, Path=/ e nenhum Domain: só vale com cookie seguro. */
 export function cookieName(base: string, secure: boolean): string {

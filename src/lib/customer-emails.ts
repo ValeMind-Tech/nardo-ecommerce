@@ -14,11 +14,11 @@ function wrap(to: string, subject: string, lines: string[]): EmailMessage {
   return { to, subject, text, html };
 }
 
-export function verifyEmailMessage(to: string, token: string): EmailMessage {
+export function verifyEmailMessage(to: string, code: string): EmailMessage {
   return wrap(to, `Confirme seu e-mail - ${STORE}`, [
     "Olá!",
-    "Para confirmar seu e-mail e ativar sua conta, abra o link abaixo (vale por 24 horas). Você vai digitar a senha que escolheu no cadastro:",
-    `${siteUrl()}/conta/verificar-email?token=${token}`,
+    "Digite este código na tela de confirmação do cadastro. Ele vale por 10 minutos e pode ser usado uma vez.",
+    "Seu código: " + code,
     "Se você não criou uma conta, ignore esta mensagem.",
   ]);
 }

@@ -32,6 +32,14 @@ CREATE TABLE IF NOT EXISTS customer_tokens (
   used_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_customer_tokens_customer ON customer_tokens(customer_id, purpose);
+CREATE TABLE IF NOT EXISTS customer_signup_codes (
+  customer_id TEXT PRIMARY KEY REFERENCES customers(id) ON DELETE CASCADE,
+  browser_hash TEXT NOT NULL UNIQUE,
+  code_hmac TEXT NOT NULL,
+  sent_at INTEGER NOT NULL,
+  browser_expires_at INTEGER NOT NULL,
+  failed_attempts INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS customer_addresses (
   id TEXT PRIMARY KEY,
   customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,

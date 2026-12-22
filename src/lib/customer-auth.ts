@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import {
   blockedSeconds,
@@ -34,7 +34,10 @@ const TOUCH_INTERVAL_MS = 60 * 1000;
 const TOKEN_FORMAT = /^[A-Za-z0-9_-]{43}$/;
 
 export const RESET_TOKEN_MS = 30 * 60 * 1000;
-export const VERIFY_TOKEN_MS = 24 * HOUR;
+export const SIGNUP_CODE_MS = 10 * 60 * 1000;
+export const SIGNUP_BROWSER_MS = 30 * 60 * 1000;
+const SIGNUP_RESEND_MS = 60 * 1000;
+const SIGNUP_CODE_ATTEMPTS = 5;
 
 /** Contas não confirmadas somem depois deste prazo (libera o e-mail e limpa cadastros esquecidos). */
 export const UNVERIFIED_TTL_MS = 7 * DAY;
@@ -200,12 +203,13 @@ function consumeToken(token: string, purpose: "reset" | "verify", now: number): 
 
 export function purgeCustomerTokens(now = Date.now()): void {
   getDb().prepare("DELETE FROM customer_tokens WHERE expires_at <= ? OR used_at IS NOT NULL AND used_at <= ?").run(now - DAY, now - DAY);
+  getDb().prepare("DELETE FROM customer_signup_codes WHERE browser_expires_at <= ?").run(now);
 }
 
 /* ---------- Cadastro ---------- */
 
 export type SignupResult =
-  | { ok: true } // sempre a mesma resposta, exista ou não a conta
+  | { ok: true; browserToken: string }
   | { ok: false; kind: "invalid"; errors: Record<string, string> }
   | { ok: false; kind: "limited" };
 
@@ -232,13 +236,91 @@ function mayEmail(kind: MailKind, address: string, ip: string, now: number, know
   );
 }
 
+interface SignupCodeRow {
+  customer_id: string;
+  email: string;
+  browser_hash: string;
+  code_hmac: string;
+  sent_at: number;
+  browser_expires_at: number;
+  failed_attempts: number;
+}
+
+function signupCodeByBrowser(token: string | undefined, now: number): SignupCodeRow | undefined {
+  if (!token || !TOKEN_FORMAT.test(token)) return undefined;
+  return getDb().prepare(
+    `SELECT s.*, c.email FROM customer_signup_codes s JOIN customers c ON c.id = s.customer_id
+     WHERE s.browser_hash = ? AND s.browser_expires_at > ? AND c.email_verified_at IS NULL`,
+  ).get(hashToken(token), now) as SignupCodeRow | undefined;
+}
+
+function signupCodeHmac(browserHash: string, code: string): string | null {
+  const secret = customerSecret();
+  return secret ? createHmac("sha256", secret).update("nv-signup-code-v1:" + browserHash + ":" + code).digest("hex") : null;
+}
+
+function sendSignupCode(customerId: string, email: string, token: string, ip: string, now: number, existing?: SignupCodeRow): void {
+  const browserHash = hashToken(token);
+  let code: string;
+  let digest: string | null;
+  do {
+    code = randomInt(1_000_000).toString().padStart(6, "0");
+    digest = signupCodeHmac(browserHash, code);
+    if (!digest) return;
+  } while (digest === existing?.code_hmac);
+
+  if (!mayEmail("verify", email, ip, now)) return;
+  const db = getDb();
+  const updated = existing ? db.prepare(
+    "UPDATE customer_signup_codes SET code_hmac = ?, sent_at = ?, failed_attempts = 0 WHERE browser_hash = ? AND sent_at = ?",
+  ).run(digest, now, browserHash, existing.sent_at) : db.prepare(
+    `INSERT INTO customer_signup_codes (customer_id, browser_hash, code_hmac, sent_at, browser_expires_at)
+     VALUES (?, ?, ?, ?, ?) ON CONFLICT(customer_id) DO UPDATE SET browser_hash = excluded.browser_hash,
+     code_hmac = excluded.code_hmac, sent_at = excluded.sent_at, browser_expires_at = excluded.browser_expires_at, failed_attempts = 0`,
+  ).run(customerId, browserHash, digest, now, now + SIGNUP_BROWSER_MS);
+  if (!updated.changes) return;
+  // O provedor não deve ter como devolver trechos do código aos logs em caso de erro.
+  void sendEmail(verifyEmailMessage(email, code)).then(
+    (result) => { if (!result.ok) console.warn("[cliente] código de cadastro não enviado"); },
+    () => console.warn("[cliente] código de cadastro não enviado"),
+  );
+}
+
+export function resendSignupCode(token: string | undefined, ip: string, now = Date.now()): void {
+  if (!token || !withinWindowLimit("signup-resend:ip:" + ip, 60, HOUR, now)) return;
+  const row = signupCodeByBrowser(token, now);
+  if (row && row.sent_at + SIGNUP_RESEND_MS <= now) sendSignupCode(row.customer_id, row.email, token, ip, now, row);
+}
+
+export function confirmSignupCode(token: string | undefined, code: string, ip: string, now = Date.now()): "ok" | "invalid" | "blocked" {
+  if (!/^\d{6}$/.test(code) || !token || !TOKEN_FORMAT.test(token)) return "invalid";
+  if (!withinWindowLimit("signup-code:ip:" + ip, 120, HOUR, now)) return "blocked";
+  const db = getDb();
+  return db.transaction(() => {
+    const row = signupCodeByBrowser(token, now);
+    if (!row || row.sent_at + SIGNUP_CODE_MS <= now || row.failed_attempts >= SIGNUP_CODE_ATTEMPTS) return "invalid";
+    const digest = signupCodeHmac(row.browser_hash, code);
+    if (!digest || !timingSafeEqual(Buffer.from(digest, "hex"), Buffer.from(row.code_hmac, "hex"))) {
+      db.prepare("UPDATE customer_signup_codes SET failed_attempts = failed_attempts + 1 WHERE customer_id = ?").run(row.customer_id);
+      return "invalid";
+    }
+    db.prepare("UPDATE customers SET email_verified_at = ?, updated_at = ? WHERE id = ?").run(now, now, row.customer_id);
+    db.prepare("DELETE FROM customer_signup_codes WHERE customer_id = ?").run(row.customer_id);
+    return "ok";
+  }).immediate();
+}
+
 /* ---------- Dispositivo conhecido do cliente ---------- */
 
 export const CUSTOMER_DEVICE_MAX_AGE_MS = 90 * DAY;
 
 /** Chave própria do cookie de dispositivo, derivada do segredo do servidor (nunca o segredo cru). */
+function customerSecret(): string {
+  return process.env.CUSTOMER_SECRET || process.env.ADMIN_SECRET || (process.env.NODE_ENV === "production" ? "" : "dev-secret-nardo");
+}
+
 function deviceKeyMaterial(): Buffer | null {
-  const secret = process.env.CUSTOMER_SECRET || process.env.ADMIN_SECRET || (process.env.NODE_ENV === "production" ? "" : "dev-secret-nardo");
+  const secret = customerSecret();
   return secret ? createHmac("sha256", secret).update("nv-customer-device-key-v1").digest() : null;
 }
 
@@ -288,7 +370,7 @@ function afterResponse(work: () => void): Promise<void> {
   });
 }
 
-export async function registerCustomer(input: unknown, ip: string, now = Date.now()): Promise<SignupResult> {
+export async function registerCustomer(input: unknown, ip: string, now = Date.now(), currentBrowser?: string): Promise<SignupResult> {
   const parsed = signupSchema.safeParse(input);
   if (!parsed.success) return { ok: false, kind: "invalid", errors: fieldErrors(parsed.error) };
   if (!withinWindowLimit(`signup:ip:${ip}`, SIGNUP_PER_IP.max, SIGNUP_PER_IP.windowMs, now)) return { ok: false, kind: "limited" };
@@ -298,16 +380,16 @@ export async function registerCustomer(input: unknown, ip: string, now = Date.no
   const passwordHash = await hashPasswordAsync(password);
   const db = getDb();
   const existing = findByEmail(email);
+  const browserToken = randomBytes(32).toString("base64url");
 
   if (existing) {
     // Conta que já existe: NADA muda (senha, nome, telefone). Cadastro repetido não toma conta de ninguém.
     if (existing.email_verified_at) {
       if (mayEmail("notice", email, ip, now)) queueEmail(existingAccountMessage(email));
-    } else if (mayEmail("verify", email, ip, now)) {
-      // Ainda não confirmada: só reenvia o link. Para confirmar, quem abre o link precisa saber a senha da conta.
-      queueEmail(verifyEmailMessage(email, issueToken(existing.id, "verify", VERIFY_TOKEN_MS, now)));
+    } else if (currentBrowser && signupCodeByBrowser(currentBrowser, now)?.customer_id === existing.id) {
+      return { ok: true, browserToken: currentBrowser };
     }
-    return { ok: true };
+    return { ok: true, browserToken };
   }
 
   let customerId: string;
@@ -330,10 +412,10 @@ export async function registerCustomer(input: unknown, ip: string, now = Date.no
     })();
   } catch {
     // Dois cadastros iguais ao mesmo tempo: o segundo cai aqui e recebe a mesma resposta.
-    return { ok: true };
+    return { ok: true, browserToken };
   }
-  if (mayEmail("verify", email, ip, now)) queueEmail(verifyEmailMessage(email, issueToken(customerId, "verify", VERIFY_TOKEN_MS, now)));
-  return { ok: true };
+  sendSignupCode(customerId, email, browserToken, ip, now);
+  return { ok: true, browserToken };
 }
 
 /* ---------- Verificação de e-mail ---------- */
@@ -368,17 +450,6 @@ export async function verifyEmail(token: string, password: string, now = Date.no
   clearLimit(key);
   getDb().prepare("UPDATE customers SET email_verified_at = COALESCE(email_verified_at, ?), updated_at = ? WHERE id = ?").run(now, now, customerId);
   return "ok";
-}
-
-/** Reenvia o link. Resposta sempre igual: não revela se a conta existe (o trabalho roda depois da resposta). */
-export function resendVerification(rawEmail: string, ip: string, now = Date.now()): Promise<void> {
-  if (!withinWindowLimit(`reset:ip:${ip}`, RESET_PER_IP.max, RESET_PER_IP.windowMs, now)) return Promise.resolve();
-  const email = normalizeEmail(rawEmail);
-  return afterResponse(() => {
-    const row = findByEmail(email);
-    if (!row || row.email_verified_at || !mayEmail("verify", email, ip, now)) return;
-    queueEmail(verifyEmailMessage(email, issueToken(row.id, "verify", VERIFY_TOKEN_MS, now)));
-  });
 }
 
 /* ---------- Sessões ---------- */
@@ -437,14 +508,15 @@ export function revokeOtherCustomerSessions(customerId: string, keepToken: strin
 
 export type CustomerLoginResult =
   | { ok: true; customer: Customer; token: string; remember: boolean; maxAgeMs: number; deviceToken?: string }
-  | { ok: false; reason: "invalid" | "blocked" | "unverified"; retryAfterSeconds: number };
+  | { ok: false; reason: "invalid" | "blocked"; retryAfterSeconds: number }
+  | { ok: false; reason: "unverified"; retryAfterSeconds: number; browserToken: string };
 
 function loginKeys(email: string, ip: string) {
   const user = email.slice(0, 254);
   return { pair: `clogin:pair:${user}|${ip}`, user: `clogin:user:${user}`, ip: `clogin:ip:${ip}` };
 }
 
-export async function loginCustomer(input: unknown, ip: string, now = Date.now(), deviceToken?: string): Promise<CustomerLoginResult> {
+export async function loginCustomer(input: unknown, ip: string, now = Date.now(), deviceToken?: string, currentBrowser?: string): Promise<CustomerLoginResult> {
   const parsed = loginSchema.safeParse(input);
   // Formato inválido recebe a mesma resposta de senha errada (sem pista).
   if (!parsed.success) return { ok: false, reason: "invalid", retryAfterSeconds: 0 };
@@ -478,9 +550,13 @@ export async function loginCustomer(input: unknown, ip: string, now = Date.now()
   if (deviceKey) clearLimit(deviceKey);
 
   if (!found.email_verified_at) {
-    // Só quem sabe a senha vê este aviso. Reenvia o link (com limite por e-mail).
-    if (mayEmail("verify", email, ip, now)) queueEmail(verifyEmailMessage(email, issueToken(found.id, "verify", VERIFY_TOKEN_MS, now)));
-    return { ok: false, reason: "unverified", retryAfterSeconds: 0 };
+    const saved = signupCodeByBrowser(currentBrowser, now);
+    if (currentBrowser && saved?.customer_id === found.id) {
+      return { ok: false, reason: "unverified", retryAfterSeconds: 0, browserToken: currentBrowser };
+    }
+    const browserToken = randomBytes(32).toString("base64url");
+    sendSignupCode(found.id, email, browserToken, ip, now);
+    return { ok: false, reason: "unverified", retryAfterSeconds: 0, browserToken };
   }
 
   let passwordHash = found.password_hash;

@@ -48,6 +48,7 @@ const payloadSchema = z.object({
   couponCode: z.string().trim().max(30).optional().default(""),
   // Só vale para cliente logado: preenche endereço e cidade com um endereço salvo dele.
   addressId: z.string().max(64).optional(),
+  requireCustomer: z.boolean().optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -70,6 +71,17 @@ export async function POST(request: NextRequest) {
 
   const parsed = payloadSchema.safeParse(body);
   if (!parsed.success) return invalid(parsed.error.issues[0].message);
+
+  const customerId = customerForOrder(request.cookies.get(customerCookieName())?.value, request.headers.get("origin"));
+  if (parsed.data.requireCustomer && !customerId) {
+    return NextResponse.json({ ok: false, error: "Entre novamente para registrar o pedido na sua conta." }, { status: 401 });
+  }
+  const saved = customerId && parsed.data.fulfillment !== "retirada" && parsed.data.addressId
+    ? getAddress(customerId, parsed.data.addressId)
+    : null;
+  if (customerId && parsed.data.fulfillment !== "retirada" && parsed.data.addressId && !saved) {
+    return NextResponse.json({ ok: false, error: "Escolha outro endereço ou informe o endereço de entrega." }, { status: 409 });
+  }
 
   const products = new Map(listProducts().map((product) => [product.id, product]));
   const merged = new Map<string, { productId: string; name: string; variant: string; quantity: number; unitPrice: number }>();
@@ -114,16 +126,8 @@ export async function POST(request: NextRequest) {
   const total = Math.round((subtotal - discount) * 100) / 100;
 
   // Cliente logado: o pedido fica ligado à conta (id vindo só da sessão). Convidado segue como sempre.
-  const customerId = customerForOrder(request.cookies.get(customerCookieName())?.value, request.headers.get("origin"));
-  let address = parsed.data.customer.address;
-  let city = parsed.data.customer.city;
-  if (customerId && parsed.data.addressId) {
-    const saved = getAddress(customerId, parsed.data.addressId);
-    if (saved) {
-      if (!address) address = addressLine(saved);
-      if (!city) city = addressCity(saved);
-    }
-  }
+  const address = saved ? addressLine(saved) : parsed.data.customer.address;
+  const city = saved ? addressCity(saved) : parsed.data.customer.city;
 
   const id = `ped-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const order: Order = {

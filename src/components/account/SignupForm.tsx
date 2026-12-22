@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
-import { MailCheck, RefreshCw } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { callApi } from "./api";
 import { TurnstileSlot } from "./TurnstileSlot";
-import { BTN_PRIMARY, BTN_SECONDARY, Checkbox, Field, FieldError, focusFirstError, LINK, Notice, PasswordField, SubmitButton } from "./ui";
+import { Checkbox, Field, FieldError, focusFirstError, LINK, Notice, PasswordField, SubmitButton } from "./ui";
 import { validateSignup, type FieldErrors } from "@/lib/customer-ui";
 
 export function SignupForm() {
+  const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -22,10 +23,6 @@ export function SignupForm() {
   const [topError, setTopError] = useState<string | null>(null);
   const [isRateLimited, setIsRateLimited] = useState(false);
   const [pending, setPending] = useState(false);
-  const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
-
-  const [resending, setResending] = useState(false);
-  const [resendNotice, setResendNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
   function clearField(key: string) {
     if (!fields[key]) return;
@@ -59,7 +56,7 @@ export function SignupForm() {
     setFields({});
     setPending(true);
     const trimmedEmail = email.trim();
-    const res = await callApi<{ message?: string }>("/api/cliente/cadastro", {
+    const res = await callApi("/api/cliente/cadastro", {
       method: "POST",
       body: {
         name: name.trim(),
@@ -72,7 +69,7 @@ export function SignupForm() {
     setPending(false);
 
     if (res.ok) {
-      setSubmittedEmail(trimmedEmail);
+      router.replace("/conta/verificar-email");
       return;
     }
 
@@ -87,53 +84,6 @@ export function SignupForm() {
       focusFirstError(formRef.current, ["name", "email", "phone", "password", "confirmPassword", "acceptTerms"], res.fields);
     }
     setTopError(res.error);
-  }
-
-  async function handleResend() {
-    if (!submittedEmail || resending) return;
-    setResending(true);
-    setResendNotice(null);
-    const res = await callApi("/api/cliente/reenviar-verificacao", {
-      method: "POST",
-      body: { email: submittedEmail },
-    });
-    setResending(false);
-    if (res.ok) {
-      setResendNotice({
-        tone: "success",
-        text: "Se esse e-mail estiver cadastrado e ainda não confirmado, enviamos um novo link.",
-      });
-    } else {
-      setResendNotice({ tone: "error", text: res.error });
-    }
-  }
-
-  if (submittedEmail) {
-    return (
-      <div className="space-y-5">
-        <div className="conta-card p-5 text-center sm:p-6">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#e9f6ef] text-mk-deal">
-            <MailCheck className="h-6 w-6" aria-hidden="true" />
-          </div>
-          <h2 className="mt-4 font-display text-[1.3rem] font-bold tracking-[-0.03em] text-mk-ink">Quase lá! Verifique seu e-mail</h2>
-          <p className="mt-2 text-[15px] leading-6 text-mk-soft">
-            Enviamos uma mensagem para <strong className="break-all font-semibold text-mk-ink">{submittedEmail}</strong>. Abra o link para ativar sua conta. Se não encontrar, olhe a caixa de spam.
-          </p>
-        </div>
-
-        {resendNotice ? <Notice tone={resendNotice.tone}>{resendNotice.text}</Notice> : null}
-
-        <div className="flex flex-col gap-2.5">
-          <button type="button" onClick={handleResend} disabled={resending} className={`${BTN_SECONDARY} w-full`}>
-            <RefreshCw className={`h-4 w-4 ${resending ? "animate-spin motion-reduce:animate-none" : ""}`} aria-hidden="true" />
-            {resending ? "Enviando..." : "Reenviar link de confirmação"}
-          </button>
-          <Link href="/conta/entrar" className={`${BTN_PRIMARY} w-full`}>
-            Ir para entrar
-          </Link>
-        </div>
-      </div>
-    );
   }
 
   return (

@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Check, LoaderCircle, MapPin, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { callApi, goToLogin } from "./api";
+import { useCustomer } from "./CustomerProvider";
 import { Panel } from "./frames";
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, Checkbox, Field, FieldError, focusFirstError, INPUT, Notice, SubmitButton } from "./ui";
 import type { CustomerAddress } from "@/lib/customer-addresses";
@@ -35,7 +36,9 @@ function toForm(address: CustomerAddress): AddressForm {
 }
 
 export function AddressesClient({ initialAddresses, maxAddresses }: { initialAddresses: CustomerAddress[]; maxAddresses: number }) {
+  const { customer } = useCustomer();
   const formRef = useRef<HTMLFormElement>(null);
+  const zipRequest = useRef<AbortController | null>(null);
   const [addresses, setAddresses] = useState<CustomerAddress[]>(initialAddresses);
   const [banner, setBanner] = useState<{ tone: "success" | "error" | "info"; text: string; retry?: () => void } | null>(null);
 
@@ -46,6 +49,8 @@ export function AddressesClient({ initialAddresses, maxAddresses }: { initialAdd
   const [fields, setFields] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [lookingUpZip, setLookingUpZip] = useState(false);
+  const [zipFeedback, setZipFeedback] = useState("");
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -73,17 +78,24 @@ export function AddressesClient({ initialAddresses, maxAddresses }: { initialAdd
   }
 
   function openCreate() {
+    clearZipLookup();
     setBanner(null);
     setFormError(null);
     setFields({});
     setEditingId(null);
     setEditingWasDefault(false);
-    setForm({ ...EMPTY_ADDRESS, isDefault: addresses.length === 0 });
+    setForm({
+      ...EMPTY_ADDRESS,
+      recipient: customer?.name ?? "",
+      phone: formatPhone(customer?.phone ?? ""),
+      isDefault: addresses.length === 0,
+    });
     setMode("create");
     setConfirmDeleteId(null);
   }
 
   function openEdit(address: CustomerAddress) {
+    clearZipLookup();
     setBanner(null);
     setFormError(null);
     setFields({});
@@ -95,6 +107,7 @@ export function AddressesClient({ initialAddresses, maxAddresses }: { initialAdd
   }
 
   function closeForm() {
+    clearZipLookup();
     setMode("closed");
     setEditingId(null);
     setFormError(null);
@@ -102,6 +115,7 @@ export function AddressesClient({ initialAddresses, maxAddresses }: { initialAdd
   }
 
   function updateField<K extends keyof AddressForm>(key: K, value: AddressForm[K]) {
+    if (key === "zip") clearZipLookup();
     setForm((prev) => ({ ...prev, [key]: value }));
     if (fields[key]) {
       setFields((prev) => {
@@ -109,6 +123,58 @@ export function AddressesClient({ initialAddresses, maxAddresses }: { initialAdd
         delete next[key];
         return next;
       });
+    }
+  }
+
+  function clearZipLookup() {
+    zipRequest.current?.abort();
+    setLookingUpZip(false);
+    setZipFeedback("");
+  }
+
+  async function lookupZip() {
+    const zip = form.zip.replace(/\D/g, "");
+    if (zip.length !== 8) {
+      setZipFeedback("Informe os oito dígitos do CEP para buscar o endereço.");
+      return;
+    }
+    clearZipLookup();
+    const request = new AbortController();
+    zipRequest.current = request;
+    setLookingUpZip(true);
+    try {
+      const response = await fetch("https://viacep.com.br/ws/" + zip + "/json/", {
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(5_000)]),
+      });
+      if (!response.ok) throw new Error();
+      const result = await response.json();
+      if (request.signal.aborted) return;
+      if (result.erro || typeof result.localidade !== "string" || !UF_LIST.some((uf) => uf === result.uf)) {
+        setZipFeedback("CEP não encontrado. Você pode preencher o endereço manualmente.");
+        return;
+      }
+      const found = {
+        city: result.localidade.slice(0, 80) as string,
+        state: result.uf as string,
+        street: typeof result.logradouro === "string" ? result.logradouro.slice(0, 160) : "",
+        district: typeof result.bairro === "string" ? result.bairro.slice(0, 80) : "",
+      };
+      const keys = Object.keys(found) as Array<keyof typeof found>;
+      setForm((current) => {
+        const next = { ...current };
+        for (const key of keys) if (found[key] && current[key] === form[key]) next[key] = found[key];
+        return next;
+      });
+      setFields((previous) => {
+        const next = { ...previous };
+        for (const key of keys) if (found[key]) delete next[key];
+        return next;
+      });
+      setZipFeedback("Confira o endereço encontrado e complete número e complemento.");
+    } catch {
+      if (!request.signal.aborted) setZipFeedback("A busca por CEP está indisponível. Você pode preencher os campos manualmente.");
+    } finally {
+      if (!request.signal.aborted) setLookingUpZip(false);
     }
   }
 
@@ -281,6 +347,7 @@ export function AddressesClient({ initialAddresses, maxAddresses }: { initialAdd
         <Panel title={mode === "edit" ? "Editar endereço" : "Novo endereço"} headingId="form-endereco-titulo">
           <form ref={formRef} onSubmit={handleSubmit} noValidate className="mt-4 space-y-4">
             {formError ? <Notice tone="error">{formError}</Notice> : null}
+            <p className="text-sm text-mk-soft">Selecione um endereço sugerido pelo navegador ou busque pelo CEP.</p>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <Field
@@ -298,7 +365,7 @@ export function AddressesClient({ initialAddresses, maxAddresses }: { initialAdd
                 name="recipient"
                 label="Quem recebe"
                 type="text"
-                autoComplete="name"
+                autoComplete="shipping name"
                 maxLength={120}
                 required
                 placeholder="Nome de quem vai receber"
@@ -315,34 +382,40 @@ export function AddressesClient({ initialAddresses, maxAddresses }: { initialAdd
                 optional
                 type="tel"
                 inputMode="tel"
-                autoComplete="tel"
+                autoComplete="shipping tel"
                 maxLength={30}
                 placeholder="(12) 99999-0000"
                 value={form.phone}
                 onChange={(e) => updateField("phone", e.target.value)}
                 error={fields.phone}
               />
-              <Field
-                name="zip"
-                label="CEP"
-                type="text"
-                inputMode="numeric"
-                autoComplete="postal-code"
-                maxLength={9}
-                required
-                placeholder="12570-000"
-                value={form.zip}
-                onChange={(e) => updateField("zip", formatZip(e.target.value))}
-                error={fields.zip}
-              />
+              <div>
+                <Field
+                  name="zip"
+                  label="CEP"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="shipping postal-code"
+                  maxLength={9}
+                  required
+                  placeholder="12570-000"
+                  value={form.zip}
+                  onChange={(e) => updateField("zip", formatZip(e.target.value))}
+                  error={fields.zip}
+                />
+                <button type="button" onClick={lookupZip} disabled={lookingUpZip || saving} className="min-h-11 text-sm font-semibold text-cobalt-700 underline disabled:opacity-60">
+                  {lookingUpZip ? "Buscando endereço…" : "Buscar endereço pelo CEP"}
+                </button>
+              </div>
             </div>
+            {zipFeedback ? <p role="status" className="text-sm text-mk-soft">{zipFeedback}</p> : null}
 
             <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_9.5rem]">
               <Field
                 name="street"
                 label="Rua ou avenida"
                 type="text"
-                autoComplete="street-address"
+                autoComplete="shipping address-line1"
                 maxLength={160}
                 required
                 placeholder="Nome da rua"
@@ -369,6 +442,7 @@ export function AddressesClient({ initialAddresses, maxAddresses }: { initialAdd
                 label="Complemento"
                 optional
                 type="text"
+                autoComplete="shipping address-line2"
                 maxLength={80}
                 placeholder="Sala, bloco, referência"
                 value={form.complement}
@@ -380,6 +454,7 @@ export function AddressesClient({ initialAddresses, maxAddresses }: { initialAdd
                 label="Bairro"
                 optional
                 type="text"
+                autoComplete="shipping address-level3"
                 maxLength={80}
                 placeholder="Nome do bairro"
                 value={form.district}
@@ -393,7 +468,7 @@ export function AddressesClient({ initialAddresses, maxAddresses }: { initialAdd
                 name="city"
                 label="Cidade"
                 type="text"
-                autoComplete="address-level2"
+                autoComplete="shipping address-level2"
                 maxLength={80}
                 required
                 placeholder="Ex.: Aparecida"
@@ -408,7 +483,7 @@ export function AddressesClient({ initialAddresses, maxAddresses }: { initialAdd
                 <select
                   id="endereco-estado"
                   name="state"
-                  autoComplete="address-level1"
+                  autoComplete="shipping address-level1"
                   required
                   value={form.state}
                   onChange={(e) => updateField("state", e.target.value)}

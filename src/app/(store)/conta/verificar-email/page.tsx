@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthFrame } from "@/components/account/frames";
 import { VerifyEmailForm } from "@/components/account/VerifyEmailForm";
+import { SignupCodeForm } from "@/components/account/SignupCodeForm";
 import { LINK } from "@/components/account/ui";
 import { requireCustomerArea } from "@/lib/customer-page";
 
@@ -24,7 +25,7 @@ export default async function VerificarEmailPage({
   return (
     <AuthFrame
       title="Confirmar e-mail"
-      intro={token ? "Para confirmar, digite a senha que você escolheu no cadastro." : undefined}
+      intro={token ? "Para confirmar, digite a senha que você escolheu no cadastro." : "Digite os seis dígitos que chegaram no seu e-mail."}
       footer={
         <>
           <Link href="/conta/entrar" className={LINK}>
@@ -33,7 +34,7 @@ export default async function VerificarEmailPage({
         </>
       }
     >
-      <VerifyEmailForm token={token} />
+      {token ? <VerifyEmailForm token={token} /> : <SignupCodeForm />}
     </AuthFrame>
   );
 }

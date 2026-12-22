@@ -14,7 +14,7 @@ export const MESSAGES = {
   sessionEnded: "Sua sessão terminou. Entre de novo para continuar.",
   generic: "Algo deu errado do nosso lado. Tente de novo em instantes.",
   loginWrong: "E-mail ou senha incorretos.",
-  unverified: "Falta confirmar seu e-mail. Enviamos um novo link para você.",
+  unverified: "Falta confirmar seu e-mail para entrar.",
   signedOut: "Você saiu da sua conta.",
 } as const;
 

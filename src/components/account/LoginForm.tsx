@@ -83,7 +83,7 @@ export function LoginForm({
           <p>{topError}</p>
           {errorCode === "unverified" ? (
             <p className="mt-1">
-              Confira a caixa de entrada e o spam. Se precisar de outro link,{" "}
+              Confira a caixa de entrada e o spam. Para digitar ou reenviar o código,{" "}
               <Link href="/conta/verificar-email" className="font-semibold underline underline-offset-4">
                 peça um novo aqui
               </Link>

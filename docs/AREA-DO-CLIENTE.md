@@ -20,7 +20,7 @@ Este documento resume o que foi entregue na branch `feat/area-cliente-poc`, como
 
 ### 1.3 Backend e APIs (`/api/cliente/*`)
 - **Autenticação e sessão:** cadastro, login, logout, leitura de sessão, opção "manter conectado neste aparelho", revogação de outras sessões e cookie de aparelho conhecido (`__Host-nv_cdevice`).
-- **Verificação e recuperação:** confirmação de e-mail exigindo a senha da conta, reenvio de verificação, "esqueci minha senha", redefinição de senha (invalida sessões e aparelho conhecido) e troca de senha logado.
+- **Verificação e recuperação:** cadastro confirmado com código de seis dígitos enviado por e-mail. O código dura 10 minutos, tem uso único e é vinculado ao navegador por um cookie temporário. O banco guarda o HMAC e limita cinco tentativas por código. O reenvio invalida o código anterior e respeita um intervalo de um minuto. "Esqueci minha senha" e redefinição continuam usando o link de recuperação.
 - **Endereços:** listar, criar, editar, excluir e definir endereço padrão único, com limite de até 10 endereços por conta e saneamento de caracteres de marcação.
 - **Pedidos do cliente:** listagem paginada (`GET /api/cliente/pedidos`) e detalhe isolado por conta (`GET /api/cliente/pedidos/[id]`), além da integração opcional em `POST /api/orders` para vincular o pedido ao cliente logado.
 - **Envio de e-mail unificado (`src/lib/email.ts`):** camada única com suporte a Resend em produção e SMTP local (Mailpit) em desenvolvimento, com cotas por tipo de e-mail.
@@ -32,7 +32,7 @@ Implementadas na identidade visual **Maré Premium** (`DESIGN.md` / `src/app/mar
 |---|---|
 | `/conta/criar` | Cadastro com nome, e-mail, WhatsApp opcional, senha com indicador de força, confirmar senha e aceites desmarcados por padrão. |
 | `/conta/entrar` | Login, "manter conectado", retorno seguro (`?voltar=`) e avisos de sessão expirada/saída. |
-| `/conta/verificar-email` | Confirmação de e-mail via POST exigindo a senha da conta (nunca confirma em GET). |
+| `/conta/verificar-email` | Confirmação do cadastro com o código recebido no e-mail e opção de reenvio. |
 | `/conta/esqueci-senha` | Solicitação de link de recuperação com resposta neutra. |
 | `/conta/redefinir-senha` | Definição de nova senha via POST (nunca consome token em GET). |
 | `/conta` | Perfil do cliente, troca de senha, sair dos outros aparelhos e sair da conta. |
@@ -100,7 +100,10 @@ Se a porta `3000` estiver ocupada, adicione `-Port 3010`. A caixa de e-mails loc
 - [ ] **Antirrobô (Turnstile):** ativar e integrar a validação do token no servidor em cadastro, login e recuperação de senha.
 - [ ] **LGPD autoatendimento:** criar endpoints e telas para exportação de dados e exclusão/anonimização de conta.
 - [ ] **Edição de perfil:** permitir atualização de nome e WhatsApp na tela `/conta`.
-- [ ] **Checkout com endereço salvo:** adicionar seletor de endereço salvo no carrinho/checkout e incluir o endereço escolhido na mensagem do WhatsApp.
+
+### Checkout com conta
+
+Nome e WhatsApp vêm do perfil, quando informados. Para entrega, o cliente pode escolher um endereço salvo ou digitar outro. O endereço escolhido é validado no servidor e incluído na mensagem do WhatsApp. Ao adicionar um endereço, o formulário aceita as sugestões do navegador e oferece busca pelo CEP.
 
 ### Polimentos opcionais de UI
 - [ ] Limpar `?token=...` da barra de endereço após leitura em `/conta/verificar-email` e `/conta/redefinir-senha` (`history.replaceState`).

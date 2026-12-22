@@ -1,15 +1,20 @@
 import type { NextRequest } from "next/server";
-import { verifyEmail } from "@/lib/customer-auth";
-import { json, mutation } from "@/lib/customer-http";
+import { confirmSignupCode, verifyEmail } from "@/lib/customer-auth";
+import { clearSignupBrowser, json, mutation, signupBrowserOf } from "@/lib/customer-http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// POST (e não GET): programas de leitura de e-mail abrem links sozinhos e gastariam o link de uso único.
-// Além do link, a pessoa digita a senha da conta: só quem conhece a senha confirma o e-mail.
 export function POST(request: NextRequest) {
-  return mutation(request, async ({ body }) => {
-    const { token, password } = body as { token?: unknown; password?: unknown };
+  return mutation(request, async ({ body, ip }) => {
+    const { code, token, password } = body as { code?: unknown; token?: unknown; password?: unknown };
+    if (typeof code === "string") {
+      const result = confirmSignupCode(signupBrowserOf(request), code, ip);
+      if (result === "ok") return clearSignupBrowser(json({ ok: true }));
+      if (result === "blocked") return json({ ok: false, error: "Muitas tentativas. Aguarde e tente de novo." }, 429);
+      return json({ ok: false, error: "Código inválido ou expirado. Confira os dígitos ou peça outro código." }, 400);
+    }
+    // Links enviados antes da mudança funcionam até a expiração original.
     if (typeof token !== "string" || typeof password !== "string") return json({ ok: false, error: "Dados inválidos." }, 400);
     const result = await verifyEmail(token, password);
     if (result === "ok") return json({ ok: true, message: "E-mail confirmado. Já pode entrar." });

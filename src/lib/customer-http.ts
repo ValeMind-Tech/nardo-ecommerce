@@ -1,14 +1,29 @@
 import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
-import { CUSTOMER_DEVICE_MAX_AGE_MS, validateCustomerSession, type Customer } from "@/lib/customer-auth";
+import { CUSTOMER_DEVICE_MAX_AGE_MS, SIGNUP_BROWSER_MS, validateCustomerSession, type Customer } from "@/lib/customer-auth";
 import { checkMutation, customerAreaEnabled, readJsonBody } from "@/lib/customer-guard";
 import { clientIp } from "@/lib/client-ip";
-import { cookieName, customerCookieOptions, CUSTOMER_COOKIE, CUSTOMER_DEVICE_COOKIE, expiredCookieOptions } from "@/lib/cookie-options";
+import { cookieName, customerCookieOptions, CUSTOMER_COOKIE, CUSTOMER_DEVICE_COOKIE, CUSTOMER_SIGNUP_COOKIE, expiredCookieOptions } from "@/lib/cookie-options";
 
 const secure = () => process.env.COOKIE_SECURE === "1";
 export const customerCookieName = () => cookieName(CUSTOMER_COOKIE, secure());
 export const customerDeviceCookieName = () => cookieName(CUSTOMER_DEVICE_COOKIE, secure());
+const signupCookieName = () => cookieName(CUSTOMER_SIGNUP_COOKIE, secure());
+
+export function signupBrowserOf(request: NextRequest): string | undefined {
+  return request.cookies.get(signupCookieName())?.value;
+}
+
+export function setSignupBrowser(response: NextResponse, token: string): NextResponse {
+  response.cookies.set(signupCookieName(), token, customerCookieOptions(secure(), SIGNUP_BROWSER_MS / 1000));
+  return response;
+}
+
+export function clearSignupBrowser(response: NextResponse): NextResponse {
+  response.cookies.set(signupCookieName(), "", expiredCookieOptions(secure()));
+  return response;
+}
 
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}): NextResponse {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
