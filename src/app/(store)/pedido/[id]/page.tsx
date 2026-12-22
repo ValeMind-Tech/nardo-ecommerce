@@ -198,15 +198,17 @@ export default async function OrderPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ token?: string }>;
+  searchParams: Promise<{ token?: string; payment_id?: string; collection_id?: string }>;
 }) {
-  const [{ id }, { token }] = await Promise.all([params, searchParams]);
+  const [{ id }, { token, payment_id, collection_id }] = await Promise.all([params, searchParams]);
   const found = findOrderById(id);
   if (!found || !verifyOrderToken(found, token)) return <InvalidOrder />;
   const orderToken = String(token ?? "");
 
-  // Ao abrir a página, concilia o pagamento com o Mercado Pago (inclusive o Checkout Pro pela referência do pedido).
-  const order = (await syncOrderPayment(found.id, { search: true })) ?? found;
+  // Ao abrir a página, concilia o pagamento com o Mercado Pago: no retorno do Checkout Pro usa o
+  // payment_id/collection_id recebido na URL; senão busca pela referência do pedido (external_reference).
+  const returnPaymentId = String(payment_id ?? collection_id ?? "").trim() || null;
+  const order = (await syncOrderPayment(found.id, { search: true, paymentId: returnPaymentId })) ?? found;
   const config = getMercadoPagoConfig();
   const paymentsConfigured = isMercadoPagoConfigured(config);
   const cardConfigured = isMercadoPagoCardConfigured(config);

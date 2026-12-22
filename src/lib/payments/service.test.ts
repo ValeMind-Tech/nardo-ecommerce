@@ -387,6 +387,87 @@ test("syncOrderPayment concilia Checkout Pro pela referência e Pix pelo id; QR 
   assert.equal(await service.getOrderPixData({ ...qrOrder, paymentStatus: "pago" }), null);
 });
 
+test("syncOrderPayment no retorno do Checkout Pro usa o payment_id da URL e cai na busca se não servir", async () => {
+  // Retorno do Checkout Pro com payment_id: consulta direta pelo id, sem busca por referência.
+  const directOrder = makeOrder({
+    paymentFlow: "checkout_pro",
+    paymentStatus: "pendente",
+    mpPreferenceId: "pref-direct",
+    mpInitPoint: "https://mp/checkout",
+  });
+  db.insertOrder(directOrder);
+  await withFetch(
+    async (url) => {
+      if (url === "http://mp.test/v1/payments/8501") {
+        return jsonResponse(makePayment({ id: 8501, external_reference: directOrder.id }));
+      }
+      return jsonResponse({ message: "não esperado" }, 500);
+    },
+    async (calls) => {
+      const synced = await service.syncOrderPayment(directOrder.id, { search: true, paymentId: "8501" });
+      assert.equal(synced?.paymentStatus, "pago");
+      assert.equal(synced?.mpPaymentId, "8501");
+      assert.deepEqual(
+        calls.map((call) => call.url),
+        ["http://mp.test/v1/payments/8501"],
+      );
+    },
+  );
+
+  // payment_id de outro pedido não confirma nada: ignora e busca pela referência do pedido.
+  const fallbackOrder = makeOrder({
+    paymentFlow: "checkout_pro",
+    paymentStatus: "pendente",
+    mpPreferenceId: "pref-fallback",
+    mpInitPoint: "https://mp/checkout",
+  });
+  db.insertOrder(fallbackOrder);
+  await withFetch(
+    async (url) => {
+      if (url === "http://mp.test/v1/payments/8502") {
+        return jsonResponse(makePayment({ id: 8502, external_reference: "ped-outro" }));
+      }
+      if (url.startsWith("http://mp.test/v1/payments/search?")) {
+        assert.match(url, new RegExp(`external_reference=${fallbackOrder.id}`));
+        return jsonResponse({ results: [makePayment({ id: 8503, external_reference: fallbackOrder.id })] });
+      }
+      return jsonResponse({ message: "não esperado" }, 500);
+    },
+    async (calls) => {
+      const synced = await service.syncOrderPayment(fallbackOrder.id, { search: true, paymentId: "8502" });
+      assert.equal(synced?.paymentStatus, "pago");
+      assert.equal(synced?.mpPaymentId, "8503");
+      assert.deepEqual(
+        calls.map((call) => call.url.replace(/\?.*$/, "")),
+        ["http://mp.test/v1/payments/8502", "http://mp.test/v1/payments/search"],
+      );
+    },
+  );
+
+  // Erro ao consultar o pagamento do retorno (ex.: id inválido) também cai na busca por referência.
+  const errorOrder = makeOrder({
+    paymentFlow: "checkout_pro",
+    paymentStatus: "pendente",
+    mpPreferenceId: "pref-error",
+    mpInitPoint: "https://mp/checkout",
+  });
+  db.insertOrder(errorOrder);
+  await withFetch(
+    async (url) => {
+      if (url === "http://mp.test/v1/payments/8504") return jsonResponse({ message: "not found" }, 404);
+      if (url.startsWith("http://mp.test/v1/payments/search?")) {
+        return jsonResponse({ results: [makePayment({ id: 8505, external_reference: errorOrder.id })] });
+      }
+      return jsonResponse({ message: "não esperado" }, 500);
+    },
+    async () => {
+      const synced = await service.syncOrderPayment(errorOrder.id, { search: true, paymentId: "8504" });
+      assert.equal(synced?.paymentStatus, "pago");
+      assert.equal(synced?.mpPaymentId, "8505");
+    },
+  );
+});
+
 test("pedidos online: schema, token, configuração do checkout e faturamento", () => {
   // O checkout só mostra pagamento online com configuração ligada e credenciais presentes.
   assert.deepEqual(db.getCatalog().payments, { online: true, pix: true, card: true });

@@ -97,12 +97,13 @@ function pickPaymentForOrder(results: MercadoPagoPayment[]): MercadoPagoPayment 
 
 /**
  * Consulta o Mercado Pago e atualiza o pedido sem depender do webhook.
- * Usado ao abrir a página do pedido (search: true concilia o Checkout Pro pelo external_reference)
+ * Usado ao abrir a página do pedido (search: true concilia o Checkout Pro pelo external_reference
+ * e, quando o retorno do Checkout Pro traz payment_id/collection_id, consulta o pagamento direto pelo id)
  * e no polling de status. Falhas de rede são silenciosas: o status atual do banco continua valendo.
  */
 export async function syncOrderPayment(
   orderId: string,
-  options: { search?: boolean } = {},
+  options: { search?: boolean; paymentId?: string | null } = {},
 ): Promise<Order | undefined> {
   const initial = findOrderById(orderId);
   if (!initial) return undefined;
@@ -114,8 +115,20 @@ export async function syncOrderPayment(
   try {
     let payment: MercadoPagoPayment | null = null;
     if (initial.paymentFlow === "checkout_pro" && options.search) {
-      const results = await searchMercadoPagoPayments(initial.id, config);
-      payment = pickPaymentForOrder(results);
+      const returnPaymentId = String(options.paymentId ?? "").trim();
+      if (returnPaymentId) {
+        try {
+          const direct = await getMercadoPagoPayment(returnPaymentId, config);
+          // Só aproveita o pagamento do retorno se ele pertencer de fato a este pedido.
+          if (String(direct.external_reference ?? "") === initial.id) payment = direct;
+        } catch {
+          // Segue para a busca pela referência (ex.: pagamento ainda não visível ou id inválido).
+        }
+      }
+      if (!payment) {
+        const results = await searchMercadoPagoPayments(initial.id, config);
+        payment = pickPaymentForOrder(results);
+      }
     }
     if (!payment && initial.mpPaymentId) {
       payment = await getMercadoPagoPayment(initial.mpPaymentId, config);
