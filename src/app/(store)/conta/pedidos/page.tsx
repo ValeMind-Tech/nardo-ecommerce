@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PAYMENT_STATUS_LABEL } from "@/lib/payments/status";
 import { ArrowRight, ChevronLeft, ChevronRight, Package } from "lucide-react";
 import { AccountFrame, Panel } from "@/components/account/frames";
 import { BTN_PRIMARY, BTN_SECONDARY } from "@/components/account/ui";
@@ -85,7 +86,10 @@ export default async function PedidosPage({
                             {order.itemCount} {order.itemCount === 1 ? "peça" : "peças"}
                           </span>
                         </p>
-                        {order.status === "novo" ? (
+                        {order.paymentStatus ? (
+                          <p className="mt-2 text-[13.5px] font-semibold text-mk-ink">{PAYMENT_STATUS_LABEL[order.paymentStatus]}</p>
+                        ) : null}
+                        {order.status === "novo" && !order.paymentStatus ? (
                           <p className="mt-2 text-[13.5px] leading-5 text-mk-soft">
                             Recebemos seu pedido. Confirmamos os detalhes pelo WhatsApp.
                           </p>

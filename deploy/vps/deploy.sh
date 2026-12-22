@@ -35,7 +35,7 @@ scp deploy/vps/Caddyfile deploy/vps/docker-compose.yml "$HOST:$DIR/"
 
 ssh "$HOST" "set -e; cd $DIR
   if [ ! -f .env ]; then echo 'Falta $DIR/.env com ADMIN_PASSWORD e ADMIN_SECRET' >&2; exit 1; fi
-  mkdir -p data
+  mkdir -p data data/uploads
   chown -R 1000:1000 data
   rm -rf app.new; mkdir app.new
   tar -xzf nardo-src-$SHA.tgz -C app.new
@@ -47,6 +47,8 @@ ssh "$HOST" "set -e; cd $DIR
   docker tag nardo-ecommerce-app:latest nardo-ecommerce-app:$SHA
   docker rm -f nardo-ecommerce-app nardo-ecommerce-web >/dev/null 2>&1 || true
   docker compose -p nardo-ecommerce up -d --remove-orphans
+  # Recarrega o Caddyfile (montado como arquivo) e o upstream do proxy a cada publicacao.
+  docker compose -p nardo-ecommerce restart nardo-web
   docker image prune -f >/dev/null 2>&1 || true
 "
 echo "publicado $SHA"

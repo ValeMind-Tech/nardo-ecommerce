@@ -1,28 +1,18 @@
 import "server-only";
 
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
+import { MAX_IMAGE_BYTES } from "@/lib/video-files";
 
-const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
-const MAX_VIDEO_BYTES = 64 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
-const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
-const VIDEO_EXT: Record<string, string> = { mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime" };
-
-/** Alguns navegadores não preenchem o tipo MIME de .mov/.mp4; nesse caso vale a extensão. */
-function videoMime(file: File): string | null {
-  if (VIDEO_TYPES.has(file.type)) return file.type;
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-  return VIDEO_EXT[ext] ?? null;
-}
 
 export function uploadDir(): string {
   return path.join(process.env.DATA_DIR ?? path.join(process.cwd(), "data"), "uploads");
 }
 
-async function ensureDir(folder: string): Promise<string> {
+export async function ensureUploadDir(folder: string): Promise<string> {
   const dir = path.join(uploadDir(), folder);
   await mkdir(dir, { recursive: true });
   return dir;
@@ -37,7 +27,7 @@ export async function saveImage(file: File, folder: string, maxWidth = 1600): Pr
   if (file.size > MAX_IMAGE_BYTES) throw new Error("A imagem passa de 15 MB. Reduza antes de enviar.");
   if (!IMAGE_TYPES.has(file.type)) throw new Error("Use uma imagem JPG, PNG, WebP ou AVIF.");
 
-  const dir = await ensureDir(folder);
+  const dir = await ensureUploadDir(folder);
   const base = randomUUID();
   const buffer = Buffer.from(await file.arrayBuffer());
   const pipeline = sharp(buffer).rotate().resize({ width: maxWidth, withoutEnlargement: true });
@@ -47,21 +37,50 @@ export async function saveImage(file: File, folder: string, maxWidth = 1600): Pr
   return mediaPath(folder, `${base}.webp`);
 }
 
-export async function saveVideo(file: File, folder: string): Promise<string> {
-  if (!file || !(file instanceof File) || file.size === 0) throw new Error("Escolha um vídeo.");
-  if (file.size > MAX_VIDEO_BYTES) throw new Error("O vídeo passa de 64 MB. Comprima antes de enviar.");
-  const mime = videoMime(file);
-  if (!mime) throw new Error("Use um vídeo MP4, WebM ou MOV.");
-
-  const dir = await ensureDir(folder);
-  const extension = mime === "video/webm" ? "webm" : mime === "video/quicktime" ? "mov" : "mp4";
-  const name = `${randomUUID()}.${extension}`;
-  await writeFile(path.join(dir, name), Buffer.from(await file.arrayBuffer()));
-  return mediaPath(folder, name);
-}
-
 /** Imagem opcional: mantém a atual quando o formulário não traz arquivo novo. */
 export async function replaceImage(file: File, current: string, folder: string, maxWidth = 1600): Promise<string> {
   if (!file || !(file instanceof File) || file.size === 0) return current;
   return saveImage(file, folder, maxWidth);
+}
+
+/** Converte um caminho público `/media/...` no arquivo dentro de uploads, recusando travessia de diretório. */
+export function uploadFileFor(publicPath: string): string | null {
+  if (!publicPath.startsWith("/media/")) return null;
+  const segments = publicPath.slice("/media/".length).split("/");
+  if (segments.length === 0) return null;
+  if (segments.some((segment) => !segment || segment === "." || segment === ".." || segment.includes("\\") || segment.includes("/") || segment.includes("\0"))) {
+    return null;
+  }
+  const root = path.resolve(uploadDir());
+  const file = path.resolve(root, ...segments);
+  if (!file.startsWith(`${root}${path.sep}`)) return null;
+  return file;
+}
+
+export async function uploadExists(publicPath: string): Promise<boolean> {
+  const file = uploadFileFor(publicPath);
+  if (!file) return false;
+  try {
+    return (await stat(file)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+export async function removeUpload(publicPath: string): Promise<void> {
+  const file = uploadFileFor(publicPath);
+  if (!file) return;
+  try {
+    await unlink(file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+}
+
+/** Capas enviadas geram também a miniatura de 480 px; remove as duas variações. */
+export async function removeImageUpload(publicPath: string): Promise<void> {
+  await removeUpload(publicPath);
+  if (publicPath.endsWith(".webp")) {
+    await removeUpload(publicPath.replace(/\.webp$/, "-480w.webp"));
+  }
 }

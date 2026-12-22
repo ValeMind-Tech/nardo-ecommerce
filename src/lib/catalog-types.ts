@@ -105,6 +105,16 @@ export interface DeliverySettings {
   shippingNote: string;
 }
 
+/** O que o checkout precisa saber sobre pagamento online (Mercado Pago). */
+export interface PaymentsInfo {
+  /** Pagamento online disponível: ativado no painel e com credenciais no servidor. */
+  online: boolean;
+  /** Pix transparente disponível (usa o Access Token). */
+  pix: boolean;
+  /** Cartão transparente via Brick disponível (usa Access Token + Public Key). */
+  card: boolean;
+}
+
 /** Tudo que a loja precisa para renderizar uma página, já hidratado do banco. */
 export interface CatalogSnapshot {
   products: Product[];
@@ -117,4 +127,5 @@ export interface CatalogSnapshot {
   delivery: DeliverySettings;
   /** Foto de vitrine de cada departamento, derivada dos produtos. */
   categoryImages: Record<string, string | null>;
+  payments: PaymentsInfo;
 }

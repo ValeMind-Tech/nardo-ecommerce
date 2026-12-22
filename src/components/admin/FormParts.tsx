@@ -10,7 +10,15 @@ export const areaClass =
 export const labelClass = "block text-[13px] font-semibold text-mk-ink";
 export const hintClass = "mt-1 text-[12px] leading-4 text-mk-soft";
 
-export function SubmitButton({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+export function SubmitButton({
+  children,
+  className = "",
+  pendingLabel = "Salvando...",
+}: {
+  children: React.ReactNode;
+  className?: string;
+  pendingLabel?: string;
+}) {
   const { pending } = useFormStatus();
   return (
     <button
@@ -18,7 +26,7 @@ export function SubmitButton({ children, className = "" }: { children: React.Rea
       disabled={pending}
       className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-[12px] bg-cobalt-700 px-5 text-[14px] font-semibold text-white transition-colors hover:bg-cobalt-800 disabled:cursor-wait disabled:opacity-60 ${className}`}
     >
-      {pending ? "Salvando..." : children}
+      {pending ? pendingLabel : children}
     </button>
   );
 }

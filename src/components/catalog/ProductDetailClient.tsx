@@ -37,7 +37,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
   const router = useRouter();
   const { addItem, closeCart, subtotal, hydrated } = useCart();
   const { saved, toggleSaved } = useShopper();
-  const { store, hours, delivery, categoryBySlug, productMedia, productQuestionUrl } = useCatalog();
+  const { store, hours, delivery, payments, categoryBySlug, productMedia, productQuestionUrl } = useCatalog();
   const pickupDay = usePickupDay(hours);
   const [variant, setVariant] = useState(product.variants[0] ?? "Padrão");
   const [quantity, setQuantity] = useState(1);
@@ -218,8 +218,12 @@ export function ProductDetailClient({ product }: { product: Product }) {
             <li className="flex gap-3">
               <Wallet className="mt-px h-5 w-5 shrink-0 text-mk-soft" aria-hidden="true" />
               <div>
-                <p className="font-semibold text-mk-ink">Pix, cartão ou dinheiro</p>
-                <p className="text-[13px] text-mk-soft">Pagamento combinado com a loja, sem cobrança online</p>
+                <p className="font-semibold text-mk-ink">{payments.online ? "Pague online ou combine com a loja" : "Pix, cartão ou dinheiro"}</p>
+                <p className="text-[13px] text-mk-soft">
+                  {payments.online
+                    ? "Pix, cartão ou boleto pelo Mercado Pago no checkout, ou combinado com a equipe"
+                    : "Pagamento combinado com a loja, sem cobrança online"}
+                </p>
               </div>
             </li>
           </ul>

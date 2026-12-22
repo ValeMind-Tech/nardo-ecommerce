@@ -3,6 +3,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Clock,
+  CreditCard,
   Images,
   Info,
   LayoutGrid,
@@ -24,12 +25,16 @@ import {
   listCategories,
   listProducts,
   listReels,
+  readPayments,
   readSettings,
   readStorefront,
   salesReport,
   type OrderStatus,
+  type PaymentStatus,
 } from "@/lib/db";
 import { formatBRL } from "@/lib/catalog";
+import { isMercadoPagoConfigured } from "@/lib/payments/config";
+import { PAYMENT_STATUS_LABEL } from "@/lib/payments/status";
 import { discountPct } from "@/lib/recommend";
 import { requireAdmin } from "@/lib/auth";
 
@@ -44,6 +49,15 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
 const STATUS_STYLE: Record<OrderStatus, string> = {
   novo: "bg-cobalt-100 text-cobalt-700",
   concluido: "bg-mk-deal/[0.08] text-mk-deal",
+  cancelado: "bg-brick-50 text-brick-600",
+};
+
+const PAYMENT_BADGE_STYLE: Record<PaymentStatus, string> = {
+  pago: "bg-mk-deal/[0.08] text-mk-deal",
+  pendente: "bg-cobalt-100 text-cobalt-700",
+  em_analise: "bg-gold-300/25 text-gold-800",
+  recusado: "bg-brick-50 text-brick-600",
+  estornado: "bg-[#eef3fb] text-mk-soft",
   cancelado: "bg-brick-50 text-brick-600",
 };
 
@@ -95,6 +109,8 @@ export default async function AdminDashboardPage({
   const { store, hours } = readSettings();
   const { dealProductId } = readStorefront();
   const report = salesReport(period);
+  const paymentsConfigured = isMercadoPagoConfigured();
+  const paymentsEnabled = paymentsConfigured && readPayments().onlineEnabled;
 
   const inStock = products.filter((product) => product.inStock);
   const offers = products.filter((product) => discountPct(product) > 0);
@@ -170,7 +186,7 @@ export default async function AdminDashboardPage({
     <>
       <PageHeader
         title="Dashboard"
-        description="Vendas, pedidos e o retrato da loja. Os números vêm dos pedidos enviados pelo checkout."
+        description="Vendas, pedidos e o retrato da loja. Pedidos online só entram no faturamento quando o pagamento é aprovado."
         action={
           <div className="flex flex-wrap gap-2">
             <Link
@@ -370,7 +386,16 @@ export default async function AdminDashboardPage({
                     <li key={order.id} className="flex items-center gap-2 py-2.5">
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[13px] font-semibold text-mk-ink">{order.customerName}</p>
-                        <p className="text-[11px] text-mk-soft">{orderTime.format(new Date(order.createdAt))}</p>
+                        <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-mk-soft">
+                          {orderTime.format(new Date(order.createdAt))}
+                          {order.paymentStatus ? (
+                            <span
+                              className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${PAYMENT_BADGE_STYLE[order.paymentStatus]}`}
+                            >
+                              {PAYMENT_STATUS_LABEL[order.paymentStatus]}
+                            </span>
+                          ) : null}
+                        </p>
                       </div>
                       <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[order.status]}`}>
                         {STATUS_LABEL[order.status]}
@@ -425,13 +450,28 @@ export default async function AdminDashboardPage({
               Seg–Sáb {hours[1].open}h–{hours[1].close}h · Dom {hours[0].open}h–{hours[0].close}h
             </p>
             <p className="mt-1 text-[13px] text-mk-soft">Pedido mínimo: {formatBRL(store.wholesaleMinOrder)}</p>
-            <Link
-              href="/admin/ajustes"
-              className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-[10px] text-[13px] font-semibold text-cobalt-700 hover:underline"
-            >
-              <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-              Ajustar dados da loja
-            </Link>
+            <p className="mt-1 text-[13px] text-mk-soft">
+              Pagamento online:{" "}
+              <strong className="font-semibold text-mk-ink">
+                {paymentsEnabled ? "Mercado Pago ativo" : paymentsConfigured ? "desligado no checkout" : "não configurado"}
+              </strong>
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+              <Link
+                href="/admin/ajustes"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-[10px] text-[13px] font-semibold text-cobalt-700 hover:underline"
+              >
+                <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                Ajustar dados da loja
+              </Link>
+              <Link
+                href="/admin/pagamentos"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-[10px] text-[13px] font-semibold text-cobalt-700 hover:underline"
+              >
+                <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                Pagamentos
+              </Link>
+            </div>
           </section>
 
           <section className="rounded-[18px] border border-mk-line bg-white p-5">

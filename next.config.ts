@@ -23,8 +23,8 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     serverActions: {
-      // Vídeo de até 64 MB + capa de até 15 MB + campos do formulário.
-      bodySizeLimit: "96mb",
+      // O vídeo (até 64 MB) vai por streaming em /api/admin/videos; aqui fica só a capa (até 15 MB).
+      bodySizeLimit: "20mb",
     },
   },
 };

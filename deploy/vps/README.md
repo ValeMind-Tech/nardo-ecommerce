@@ -48,6 +48,54 @@ O deploy envia o código, monta a imagem na VPS e reinicia o app. Banco e arquiv
 - O proxy da hospedagem já entrega o site em HTTPS; por isso o `.env` usa `COOKIE_SECURE=1`.
 - Os serviços no `docker-compose.yml` usam nomes únicos (`nardo-app`, `nardo-web`) para não colidir com o serviço `app` de outro projeto na rede `frilapp_default`.
 
+## Pagamento online (Mercado Pago)
+
+O checkout aceita pagamento online quando o Access Token do Mercado Pago está no `.env` e a opção está ligada em
+**Painel → Pagamentos**. Sem as credenciais, o site continua só com o pedido pelo WhatsApp.
+
+1. No Mercado Pago Developers, abra sua aplicação em **Suas integrações → Credenciais** e copie **Access Token** e
+   **Public Key** do ambiente escolhido (o token de teste pode começar com `TEST-` ou `APP_USR-`, conforme o produto; vale
+   o ambiente que aparece selecionado no painel).
+   - **Teste (sem dinheiro real):** credenciais do ambiente Teste, conta de teste comprador e cartões de teste. O Checkout
+     Pro e o cartão são validados assim; o Pix em teste normalmente não conclui pagamento — valide o Pix com um valor real
+     baixo em produção e estorne em **Pedidos**.
+   - **Produção (receber de verdade):** em Credenciais → Produção, clique em **Ativar ambiente de produção**, informe setor
+     e site, aceite os termos e copie as chaves. Não é uma aprovação manual do Mercado Pago, mas a conta precisa estar
+     ativa/verificada e apta a receber (conta pessoal com CPF ou Conta Negócio).
+2. Acrescente ao `/opt/nardo-ecommerce/.env` (sem espaços em volta do `=`):
+
+   ```sh
+   MERCADOPAGO_ACCESS_TOKEN=SEU_ACCESS_TOKEN
+   MERCADOPAGO_PUBLIC_KEY=SUA_PUBLIC_KEY
+   MERCADOPAGO_WEBHOOK_SECRET=SUA_ASSINATURA_SECRETA
+   SITE_URL=https://nardoevera.valemind.tech
+   ```
+
+3. No Mercado Pago, em **Suas integrações → Webhooks**, cadastre a URL
+   `https://nardoevera.valemind.tech/api/payments/mercadopago/webhook`, marque o evento **Pagamentos** e copie a
+   assinatura secreta para `MERCADOPAGO_WEBHOOK_SECRET`. A própria tela **Painel → Pagamentos** mostra a URL e testa a conexão.
+4. Recarregue o app para ler o novo `.env` (sem rebuildar a imagem e sem tocar no banco):
+
+   ```sh
+   cd /opt/nardo-ecommerce
+   docker compose -p nardo-ecommerce up -d --force-recreate nardo-app
+   ```
+
+5. Abra **Painel → Pagamentos**, clique em **Testar conexão** e faça um pagamento de teste. O pedido aparece em
+   **Pedidos** com o status do Mercado Pago (aguardando, pago, recusado, em análise ou estornado) e o botão
+   **Estornar pagamento** para pagamentos aprovados.
+
+Observações:
+
+- O valor pago online é o total dos produtos (com cupom, se houver); o frete continua combinado com a loja pelo WhatsApp.
+- O webhook confere a assinatura `x-signature`, busca o pagamento na API oficial e só atualiza o pedido se o
+  `external_reference`, o valor e a moeda (BRL) baterem. A mesma verificação roda ao abrir a página do pedido, então o
+  status aparece mesmo se o webhook atrasar.
+- Pedidos online só entram no faturamento do dashboard depois de aprovados. Cancelar um pedido com pagamento pendente
+  cancela também o pagamento no Mercado Pago; para cancelar um pedido já pago, estorne primeiro.
+- `SITE_URL` pode ficar de fora do `.env`: nesse caso a loja usa o host da requisição. `MERCADOPAGO_API_BASE` existe
+  apenas para testes locais (simulador) e não deve ser definido em produção.
+
 ## Rotina
 
 - Para publicar mudanças: `sh deploy/vps/deploy.sh` (o script usa o commit atual).

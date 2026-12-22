@@ -10,6 +10,7 @@ import {
   Clapperboard,
   Film,
   ImagePlus,
+  RotateCcw,
   Search,
   Upload,
   Video,
@@ -20,13 +21,10 @@ import { FormMessage, hintClass } from "@/components/admin/FormParts";
 import type { Product } from "@/lib/catalog-types";
 import type { Reel } from "@/lib/db";
 import { formatBRL } from "@/lib/catalog";
+import { MAX_IMAGE_BYTES, resolveVideoFormat, validateVideoInput, type VideoFormat } from "@/lib/video-files";
 import { formatDuration } from "@/lib/videos";
 
-const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
-const VIDEO_EXT: Record<string, string> = { mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime" };
-const MAX_VIDEO_BYTES = 64 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
-const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 
 const STEPS = [
   { n: 1, title: "Produto", detail: "Escolha o produto do vídeo" },
@@ -35,17 +33,24 @@ const STEPS = [
 ] as const;
 type Step = 1 | 2 | 3;
 
-function videoMime(file: File): string | null {
-  if (VIDEO_TYPES.has(file.type)) return file.type;
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-  return VIDEO_EXT[ext] ?? null;
+type UploadState =
+  | { status: "idle" }
+  | { status: "uploading"; progress: number }
+  | { status: "done"; src: string; warning?: string }
+  | { status: "error"; message: string };
+
+interface UploadResponse {
+  src?: unknown;
+  warning?: unknown;
+  error?: unknown;
 }
 
 function validateVideo(file: File): string | null {
-  if (!videoMime(file)) return "Formato não aceito. Envie um vídeo MP4, WebM ou MOV.";
-  if (file.size === 0) return "O arquivo está vazio.";
-  if (file.size > MAX_VIDEO_BYTES) return "O vídeo passa de 64 MB. Comprima antes de enviar.";
-  return null;
+  return validateVideoInput(file.size, file.name, file.type);
+}
+
+function discardTempUpload(src: string) {
+  void fetch(`/api/admin/videos?src=${encodeURIComponent(src)}`, { method: "DELETE", keepalive: true }).catch(() => {});
 }
 
 function validateImage(file: File): string | null {
@@ -72,12 +77,20 @@ function assignFile(input: HTMLInputElement | null, file: File) {
   }
 }
 
-function WizardSubmit({ label, onInvalid }: { label: string; onInvalid: () => boolean }) {
+function WizardSubmit({
+  label,
+  onInvalid,
+  uploading,
+}: {
+  label: string;
+  onInvalid: () => boolean;
+  uploading: boolean;
+}) {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
-      disabled={pending}
+      disabled={pending || uploading}
       onClick={(event) => {
         if (onInvalid()) {
           event.preventDefault();
@@ -86,7 +99,7 @@ function WizardSubmit({ label, onInvalid }: { label: string; onInvalid: () => bo
       }}
       className="inline-flex min-h-11 items-center justify-center gap-2 rounded-[12px] bg-cobalt-700 px-5 text-[14px] font-semibold text-white transition-colors hover:bg-cobalt-800 disabled:cursor-wait disabled:opacity-60"
     >
-      {pending ? "Enviando vídeo..." : label}
+      {pending ? "Salvando..." : uploading ? "Enviando vídeo..." : label}
     </button>
   );
 }
@@ -101,7 +114,7 @@ export function ReelForm({
   /** Ids de produtos que já têm ao menos um vídeo publicado. */
   withVideo?: string[];
 }) {
-  const [state, action] = useActionState<ActionState, FormData>(reelAction, null);
+  const [state, action, saving] = useActionState<ActionState, FormData>(reelAction, null);
   const [step, setStep] = useState<Step>(1);
   const [stepError, setStepError] = useState<string | null>(null);
   const [productId, setProductId] = useState(reel?.productId ?? "");
@@ -110,6 +123,7 @@ export function ReelForm({
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [videoDrag, setVideoDrag] = useState(false);
+  const [upload, setUpload] = useState<UploadState>({ status: "idle" });
   const [durationSec, setDurationSec] = useState(reel?.durationSec ?? 0);
   const [posterFile, setPosterFile] = useState<File | null>(null);
   const [posterPreview, setPosterPreview] = useState<string | null>(reel?.poster ?? null);
@@ -118,7 +132,6 @@ export function ReelForm({
   const [posterBusy, setPosterBusy] = useState(false);
   const [active, setActive] = useState(reel?.active ?? true);
 
-  const videoSubmitRef = useRef<HTMLInputElement>(null);
   const posterSubmitRef = useRef<HTMLInputElement>(null);
   const previewRef = useRef<HTMLVideoElement>(null);
   const videoUrlRef = useRef<string | null>(reel?.src ?? null);
@@ -127,10 +140,17 @@ export function ReelForm({
   const autoPosterRef = useRef(false);
   const autoPosterTimer = useRef<number | undefined>(undefined);
   const captureRetries = useRef(0);
+  const xhrRef = useRef<XMLHttpRequest | null>(null);
+  const uploadedSrcRef = useRef<string | null>(null);
 
   useEffect(
     () => () => {
       window.clearTimeout(autoPosterTimer.current);
+      const xhr = xhrRef.current;
+      if (xhr) {
+        xhrRef.current = null;
+        xhr.abort();
+      }
       if (videoUrlRef.current?.startsWith("blob:")) URL.revokeObjectURL(videoUrlRef.current);
       if (posterPreviewUrlRef.current) URL.revokeObjectURL(posterPreviewUrlRef.current);
     },
@@ -207,12 +227,75 @@ export function ReelForm({
     );
   }
 
+  function startUpload(file: File, format: VideoFormat) {
+    xhrRef.current?.abort();
+    const xhr = new XMLHttpRequest();
+    xhrRef.current = xhr;
+    uploadedSrcRef.current = null;
+    setUpload({ status: "uploading", progress: 0 });
+    xhr.open("POST", `/api/admin/videos?ext=${encodeURIComponent(format.ext)}`);
+    xhr.setRequestHeader("Content-Type", format.mime);
+    xhr.upload.onprogress = (event) => {
+      if (xhrRef.current !== xhr || !event.lengthComputable) return;
+      setUpload({ status: "uploading", progress: Math.min(100, Math.round((event.loaded / event.total) * 100)) });
+    };
+    xhr.onload = () => {
+      if (xhrRef.current !== xhr) return;
+      xhrRef.current = null;
+      let data: UploadResponse | null = null;
+      try {
+        data = JSON.parse(xhr.responseText) as UploadResponse;
+      } catch {
+        data = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && typeof data?.src === "string") {
+        uploadedSrcRef.current = data.src;
+        setUpload({ status: "done", src: data.src, warning: typeof data.warning === "string" ? data.warning : undefined });
+      } else {
+        setUpload({
+          status: "error",
+          message: typeof data?.error === "string" ? data.error : "Não foi possível enviar o vídeo. Tente novamente.",
+        });
+      }
+    };
+    xhr.onerror = () => {
+      if (xhrRef.current !== xhr) return;
+      xhrRef.current = null;
+      setUpload({ status: "error", message: "Falha de conexão ao enviar o vídeo. Verifique a internet e tente novamente." });
+    };
+    xhr.onabort = () => {
+      if (xhrRef.current === xhr) xhrRef.current = null;
+    };
+    xhr.send(file);
+  }
+
+  function discardCurrentUpload() {
+    const xhr = xhrRef.current;
+    if (xhr) {
+      xhrRef.current = null;
+      xhr.abort();
+    }
+    const src = uploadedSrcRef.current;
+    uploadedSrcRef.current = null;
+    if (src) discardTempUpload(src);
+    setUpload({ status: "idle" });
+  }
+
+  function retryUpload() {
+    if (!videoFile) return;
+    const format = resolveVideoFormat(videoFile.name, videoFile.type);
+    if (format) startUpload(videoFile, format);
+  }
+
   function applyVideo(file: File): boolean {
     const problem = validateVideo(file);
     if (problem) {
       setVideoError(problem);
       return false;
     }
+    const format = resolveVideoFormat(file.name, file.type);
+    if (!format) return false;
+    discardCurrentUpload();
     if (videoUrlRef.current?.startsWith("blob:")) URL.revokeObjectURL(videoUrlRef.current);
     const url = URL.createObjectURL(file);
     videoUrlRef.current = url;
@@ -223,11 +306,12 @@ export function ReelForm({
     setDurationSec(0);
     autoPosterRef.current = !posterUserRef.current || posterAuto;
     captureRetries.current = 0;
-    assignFile(videoSubmitRef.current, file);
+    startUpload(file, format);
     return true;
   }
 
   function clearVideo() {
+    discardCurrentUpload();
     if (videoUrlRef.current?.startsWith("blob:")) URL.revokeObjectURL(videoUrlRef.current);
     videoUrlRef.current = null;
     setVideoFile(null);
@@ -237,7 +321,6 @@ export function ReelForm({
     setPosterBusy(false);
     autoPosterRef.current = false;
     window.clearTimeout(autoPosterTimer.current);
-    if (videoSubmitRef.current) videoSubmitRef.current.value = "";
   }
 
   function handlePreviewMetadata(event: React.SyntheticEvent<HTMLVideoElement>) {
@@ -278,10 +361,20 @@ export function ReelForm({
         if (!silent) setStepError("Escolha o arquivo de vídeo antes de continuar.");
         return;
       }
-      if (videoError) {
-        if (!silent) setStepError(videoError);
+      if (videoFile && upload.status !== "done") {
+        if (!silent) {
+          setStepError(
+            upload.status === "uploading"
+              ? "Aguarde o envio do vídeo terminar."
+              : upload.status === "error"
+                ? "O envio do vídeo falhou. Tente novamente ou remova o arquivo."
+                : "Envie o vídeo antes de continuar.",
+          );
+        }
         return;
       }
+      // Um arquivo inválido escolhido depois de um envio já concluído não invalida o vídeo pronto.
+      if (videoError) setVideoError(null);
     }
     setStep(target);
   }
@@ -297,8 +390,15 @@ export function ReelForm({
       setVideoError("Escolha o arquivo de vídeo.");
       return true;
     }
-    if (videoError) {
+    if (videoFile && upload.status !== "done") {
       setStep(2);
+      setStepError(
+        upload.status === "uploading"
+          ? "Aguarde o envio do vídeo terminar para publicar."
+          : upload.status === "error"
+            ? "O envio do vídeo falhou. Tente novamente antes de publicar."
+            : "Envie o vídeo novamente antes de publicar.",
+      );
       return true;
     }
     if (!posterFile && !reel?.poster) {
@@ -318,8 +418,7 @@ export function ReelForm({
   return (
     <form action={action} className="mt-5" noValidate>
       {reel ? <input type="hidden" name="id" value={reel.id} /> : null}
-      <input type="hidden" name="currentVideo" value={reel?.src ?? ""} />
-      <input type="hidden" name="currentPoster" value={reel?.poster ?? ""} />
+      <input type="hidden" name="uploadedVideo" value={upload.status === "done" ? upload.src : ""} />
       <input type="hidden" name="durationSec" value={durationValue} />
 
       <ol className="grid grid-cols-3 gap-2 sm:gap-3" aria-label="Etapas do cadastro de vídeo">
@@ -498,8 +597,18 @@ export function ReelForm({
                 </div>
               )}
             </div>
-            <p className="mt-2 text-center text-[11px] text-white/60">
-              {videoFile ? "Prévia local · envie para publicar" : "Vídeo vertical em 9:16 fica melhor no feed"}
+            <p className="mt-2 text-center text-[11px] text-white/60" aria-live="polite">
+              {videoFile
+                ? upload.status === "uploading"
+                  ? upload.progress >= 100
+                    ? "Validando vídeo…"
+                    : `Enviando vídeo… ${upload.progress}%`
+                  : upload.status === "done"
+                    ? "Vídeo enviado · pronto para publicar"
+                    : upload.status === "error"
+                      ? "Envio do vídeo falhou"
+                      : "Prévia local"
+                : "Vídeo vertical em 9:16 fica melhor no feed"}
             </p>
           </div>
 
@@ -549,8 +658,6 @@ export function ReelForm({
                   if (file) applyVideo(file);
                 }}
               />
-              {/* Input que realmente vai no FormData; o arquivo é atribuído quando validado. */}
-              <input ref={videoSubmitRef} type="file" name="videoFile" className="hidden" tabIndex={-1} aria-hidden="true" />
               <label htmlFor="videoPicker" className="block cursor-pointer">
                 <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white text-cobalt-700 shadow-[0_1px_3px_rgb(16_38_82/0.12)]">
                   <Upload className="h-5 w-5" aria-hidden="true" />
@@ -559,7 +666,7 @@ export function ReelForm({
                   {videoFile ? "Trocar arquivo de vídeo" : reel?.src ? "Escolher novo vídeo" : "Arraste o vídeo aqui ou clique para escolher"}
                 </span>
                 <span className="mt-1 block text-[13px] leading-5 text-mk-soft">
-                  MP4, WebM ou MOV · até 64 MB
+                  MP4 (H.264), WebM ou MOV · até 64 MB
                   {reel?.src ? " · o vídeo atual só é substituído ao salvar" : ""}
                 </span>
               </label>
@@ -571,22 +678,63 @@ export function ReelForm({
               ) : null}
 
               {videoFile ? (
-                <div className="mx-auto mt-4 flex max-w-md flex-wrap items-center justify-between gap-2 rounded-[12px] border border-mk-line bg-white px-3 py-2.5 text-left">
-                  <div className="min-w-0">
-                    <p className="truncate text-[13px] font-semibold text-mk-ink">{videoFile.name}</p>
-                    <p className="text-[12px] text-mk-soft">
-                      {humanSize(videoFile.size)}
-                      {shownDuration ? ` · ${formatDuration(shownDuration)}` : " · lendo duração…"}
-                    </p>
+                <div className="mx-auto mt-4 max-w-md rounded-[12px] border border-mk-line bg-white px-3 py-2.5 text-left">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-semibold text-mk-ink">{videoFile.name}</p>
+                      <p className="text-[12px] text-mk-soft">
+                        {humanSize(videoFile.size)}
+                        {shownDuration ? ` · ${formatDuration(shownDuration)}` : " · lendo duração…"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={clearVideo}
+                      className="inline-flex min-h-9 items-center gap-1 rounded-[8px] px-2 text-[12px] font-semibold text-mk-soft transition-colors hover:bg-mk-ground hover:text-mk-ink"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      Remover
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={clearVideo}
-                    className="inline-flex min-h-9 items-center gap-1 rounded-[8px] px-2 text-[12px] font-semibold text-mk-soft transition-colors hover:bg-mk-ground hover:text-mk-ink"
-                  >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
-                    Remover
-                  </button>
+                  {upload.status === "uploading" ? (
+                    <div
+                      role="progressbar"
+                      aria-label="Envio do vídeo"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={upload.progress}
+                      className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-mk-line"
+                    >
+                      <div
+                        className="h-full rounded-full bg-cobalt-700 transition-[width] duration-200"
+                        style={{ width: `${Math.max(4, upload.progress)}%` }}
+                      />
+                    </div>
+                  ) : null}
+                  {upload.status === "done" ? (
+                    <p className="mt-2 flex items-center gap-1.5 text-[12px] font-semibold text-mk-deal">
+                      <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      Vídeo enviado. Você já pode continuar.
+                    </p>
+                  ) : null}
+                  {upload.status === "error" ? (
+                    <div role="alert" className="mt-2 rounded-[10px] bg-brick-50 px-3 py-2 text-[12px] font-medium text-brick-600">
+                      <p>{upload.message}</p>
+                      <button
+                        type="button"
+                        onClick={retryUpload}
+                        className="mt-1.5 inline-flex min-h-7 items-center gap-1 text-[12px] font-semibold text-cobalt-700 hover:underline"
+                      >
+                        <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                        Tentar novamente
+                      </button>
+                    </div>
+                  ) : null}
+                  {upload.status === "done" && upload.warning ? (
+                    <p role="status" className="mt-2 rounded-[10px] bg-[#fff8e6] px-3 py-2 text-[12px] leading-4 text-[#7a5200]">
+                      {upload.warning}
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
             </div>
@@ -738,9 +886,19 @@ export function ReelForm({
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
         ) : (
-          <WizardSubmit label={reel ? "Salvar alterações" : "Publicar vídeo"} onInvalid={validatePublish} />
+          <WizardSubmit
+            label={reel ? "Salvar alterações" : "Publicar vídeo"}
+            onInvalid={validatePublish}
+            uploading={upload.status === "uploading"}
+          />
         )}
-        <Link href="/admin/videos" className="ml-auto text-[13px] font-semibold text-mk-soft hover:text-mk-ink">
+        <Link
+          href="/admin/videos"
+          onClick={() => {
+            if (!saving) discardCurrentUpload();
+          }}
+          className="ml-auto text-[13px] font-semibold text-mk-soft hover:text-mk-ink"
+        >
           Cancelar
         </Link>
       </div>

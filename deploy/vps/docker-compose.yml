@@ -18,6 +18,7 @@ services:
     restart: unless-stopped
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/uploads:/srv/uploads:ro
     depends_on: [nardo-app]
     networks: [frilapp_default]
 

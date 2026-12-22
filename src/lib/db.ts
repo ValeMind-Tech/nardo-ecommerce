@@ -21,6 +21,10 @@ import { REELS } from "../data/videos.ts";
 import { CUSTOMER_SCHEMA_SQL, ORDERS_CUSTOMER_COLUMN_SQL, ORDERS_CUSTOMER_INDEX_SQL } from "./customer-schema.ts";
 import { STORE } from "../data/store.ts";
 import { OPENING_HOURS } from "./hours.ts";
+import { isMercadoPagoCardConfigured, isMercadoPagoConfigured } from "./payments/config.ts";
+import { countsAsRevenue, type PaymentFlow, type PaymentStatus } from "./payments/status.ts";
+
+export type { PaymentFlow, PaymentStatus } from "./payments/status.ts";
 
 export type StoreSettings = Omit<StoreInfo, "hoursShort" | "hoursWeek" | "hoursSunday">;
 
@@ -76,6 +80,7 @@ export interface Order {
   createdAt: string;
   customerName: string;
   customerPhone: string;
+  customerEmail?: string;
   city: string;
   address: string;
   fulfillment: FulfillmentKind;
@@ -87,6 +92,35 @@ export interface Order {
   total: number;
   status: OrderStatus;
   items: OrderItem[];
+  /** Preenchidos apenas em pedidos com pagamento online (Mercado Pago). */
+  paymentFlow?: PaymentFlow;
+  paymentStatus?: PaymentStatus;
+  paymentMethod?: string;
+  paymentDetail?: string;
+  mpPaymentId?: string;
+  mpPreferenceId?: string;
+  mpInitPoint?: string;
+  publicToken?: string;
+  paidAt?: string;
+}
+
+/** Configuração de pagamento online salva pelo painel. */
+export interface PaymentsSettings {
+  /** Quando true (padrão), o checkout oferece pagar pelo Mercado Pago se houver credenciais. */
+  onlineEnabled: boolean;
+}
+
+export interface PaymentEvent {
+  id: number;
+  orderId: string;
+  mpPaymentId: string;
+  eventType: string;
+  mpStatus: string;
+  mpStatusDetail: string;
+  amount: number | null;
+  outcome: string;
+  message: string;
+  receivedAt: string;
 }
 
 export interface SalesReport {
@@ -314,6 +348,7 @@ function migrate(db: Database.Database) {
       created_at TEXT NOT NULL,
       customer_name TEXT NOT NULL,
       customer_phone TEXT NOT NULL,
+      customer_email TEXT NOT NULL DEFAULT '',
       city TEXT NOT NULL DEFAULT '',
       address TEXT NOT NULL DEFAULT '',
       fulfillment TEXT NOT NULL CHECK (fulfillment IN ('retirada', 'delivery', 'envio')),
@@ -335,12 +370,45 @@ function migrate(db: Database.Database) {
       unit_price REAL NOT NULL,
       PRIMARY KEY (order_id, product_id, variant)
     );
+    CREATE TABLE IF NOT EXISTS payment_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id TEXT NOT NULL DEFAULT '',
+      mp_payment_id TEXT NOT NULL DEFAULT '',
+      event_type TEXT NOT NULL DEFAULT '',
+      mp_status TEXT NOT NULL DEFAULT '',
+      mp_status_detail TEXT NOT NULL DEFAULT '',
+      amount REAL,
+      outcome TEXT NOT NULL DEFAULT '',
+      message TEXT NOT NULL DEFAULT '',
+      received_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_payment_events_order ON payment_events(order_id);
+    CREATE INDEX IF NOT EXISTS idx_payment_events_received ON payment_events(received_at);
   `);
 
   // Bancos criados antes do endereço no pedido ganham a coluna sem perder dados.
   const orderColumns = db.prepare("PRAGMA table_info(orders)").all() as Array<{ name: string }>;
   if (!orderColumns.some((column) => column.name === "address")) {
     db.exec("ALTER TABLE orders ADD COLUMN address TEXT NOT NULL DEFAULT ''");
+  }
+  // Bancos antigos ganham as colunas de pagamento online (Mercado Pago) sem perder pedidos.
+  const paymentColumns: Array<[string, string]> = [
+    ["customer_email", "TEXT NOT NULL DEFAULT ''"],
+    ["payment_flow", "TEXT"],
+    ["payment_status", "TEXT"],
+    ["payment_method", "TEXT"],
+    ["payment_detail", "TEXT"],
+    ["mp_payment_id", "TEXT"],
+    ["mp_preference_id", "TEXT"],
+    ["mp_init_point", "TEXT"],
+    ["public_token", "TEXT"],
+    ["paid_at", "TEXT"],
+  ];
+  const existingOrderColumns = new Set(orderColumns.map((column) => column.name));
+  for (const [name, type] of paymentColumns) {
+    if (!existingOrderColumns.has(name)) {
+      db.exec(`ALTER TABLE orders ADD COLUMN ${name} ${type}`);
+    }
   }
 
   // Área do cliente: tabelas novas e a coluna orders.customer_id (nula para convidados). Só acrescenta.
@@ -669,6 +737,16 @@ export function listReels(onlyActive = false): Reel[] {
   return rows.map(toReel);
 }
 
+export function findReelById(id: string): Reel | undefined {
+  const row = getDb().prepare("SELECT * FROM reels WHERE id = ?").get(id) as ReelRow | undefined;
+  return row ? toReel(row) : undefined;
+}
+
+export function isReelMediaInUse(publicPath: string): boolean {
+  if (!publicPath) return false;
+  return Boolean(getDb().prepare("SELECT 1 FROM reels WHERE src = ? OR poster = ? LIMIT 1").get(publicPath, publicPath));
+}
+
 function readSetting<T>(key: string, fallback: T): T {
   const row = getDb().prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
   if (!row) return fallback;
@@ -751,6 +829,18 @@ export function writeAppearance(value: AppearanceSettings) {
     .run(JSON.stringify(normalized));
 }
 
+export function readPayments(): PaymentsSettings {
+  const value = readSetting<Partial<PaymentsSettings>>("payments", {});
+  return { onlineEnabled: value.onlineEnabled !== false };
+}
+
+export function writePayments(value: Partial<PaymentsSettings>) {
+  const normalized: PaymentsSettings = { onlineEnabled: value.onlineEnabled !== false };
+  getDb()
+    .prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('payments', ?)")
+    .run(JSON.stringify(normalized));
+}
+
 export function getCatalog(): CatalogSnapshot {
   const products = listProducts();
   const categories = listCategories();
@@ -765,6 +855,10 @@ export function getCatalog(): CatalogSnapshot {
     hours: settings.hours,
     delivery: settings.delivery,
     categoryImages: categoryImages(categories, products),
+    payments: (() => {
+      const online = readPayments().onlineEnabled && isMercadoPagoConfigured();
+      return { online, pix: online, card: online && isMercadoPagoCardConfigured() };
+    })(),
   };
 }
 
@@ -1011,6 +1105,7 @@ type OrderRow = {
   created_at: string;
   customer_name: string;
   customer_phone: string;
+  customer_email: string;
   city: string;
   address: string;
   fulfillment: FulfillmentKind;
@@ -1021,6 +1116,15 @@ type OrderRow = {
   subtotal: number;
   total: number;
   status: OrderStatus;
+  payment_flow: string | null;
+  payment_status: string | null;
+  payment_method: string | null;
+  payment_detail: string | null;
+  mp_payment_id: string | null;
+  mp_preference_id: string | null;
+  mp_init_point: string | null;
+  public_token: string | null;
+  paid_at: string | null;
 };
 
 type OrderItemRow = {
@@ -1049,6 +1153,7 @@ function toOrder(row: OrderRow, items: OrderItem[]): Order {
     createdAt: row.created_at,
     customerName: row.customer_name,
     customerPhone: row.customer_phone,
+    ...(row.customer_email ? { customerEmail: row.customer_email } : {}),
     city: row.city,
     address: row.address,
     fulfillment: row.fulfillment,
@@ -1060,6 +1165,15 @@ function toOrder(row: OrderRow, items: OrderItem[]): Order {
     total: row.total,
     status: row.status,
     items,
+    ...(row.payment_flow ? { paymentFlow: row.payment_flow as PaymentFlow } : {}),
+    ...(row.payment_status ? { paymentStatus: row.payment_status as PaymentStatus } : {}),
+    ...(row.payment_method ? { paymentMethod: row.payment_method } : {}),
+    ...(row.payment_detail ? { paymentDetail: row.payment_detail } : {}),
+    ...(row.mp_payment_id ? { mpPaymentId: row.mp_payment_id } : {}),
+    ...(row.mp_preference_id ? { mpPreferenceId: row.mp_preference_id } : {}),
+    ...(row.mp_init_point ? { mpInitPoint: row.mp_init_point } : {}),
+    ...(row.public_token ? { publicToken: row.public_token } : {}),
+    ...(row.paid_at ? { paidAt: row.paid_at } : {}),
   };
 }
 
@@ -1083,19 +1197,32 @@ export function listOrders(limit = 200): Order[] {
   return rows.map((row) => toOrder(row, byOrder.get(row.id) ?? []));
 }
 
+export function findOrderById(id: string): Order | undefined {
+  const db = getDb();
+  const row = db.prepare("SELECT * FROM orders WHERE id = ?").get(id) as OrderRow | undefined;
+  if (!row) return undefined;
+  const itemRows = db
+    .prepare("SELECT * FROM order_items WHERE order_id = ? ORDER BY rowid")
+    .all(id) as OrderItemRow[];
+  return toOrder(row, itemRows.map(toOrderItem));
+}
+
 export function insertOrder(order: Order, customerId: string | null = null) {
   const db = getDb();
   db.transaction(() => {
     db.prepare(
       `INSERT INTO orders
-        (id, created_at, customer_name, customer_phone, city, address, fulfillment, payment, notes, coupon_code, discount, subtotal, total, status, customer_id)
+        (id, created_at, customer_name, customer_phone, customer_email, city, address, fulfillment, payment, notes, coupon_code, discount, subtotal, total, status,
+         payment_flow, payment_status, payment_method, payment_detail, mp_payment_id, mp_preference_id, mp_init_point, public_token, paid_at, customer_id)
        VALUES
-        (@id, @createdAt, @customerName, @customerPhone, @city, @address, @fulfillment, @payment, @notes, @couponCode, @discount, @subtotal, @total, @status, @customerId)`,
+        (@id, @createdAt, @customerName, @customerPhone, @customerEmail, @city, @address, @fulfillment, @payment, @notes, @couponCode, @discount, @subtotal, @total, @status,
+         @paymentFlow, @paymentStatus, @paymentMethod, @paymentDetail, @mpPaymentId, @mpPreferenceId, @mpInitPoint, @publicToken, @paidAt, @customerId)`,
     ).run({
       id: order.id,
       createdAt: order.createdAt,
       customerName: order.customerName,
       customerPhone: order.customerPhone,
+      customerEmail: order.customerEmail ?? "",
       city: order.city,
       address: order.address,
       fulfillment: order.fulfillment,
@@ -1107,6 +1234,15 @@ export function insertOrder(order: Order, customerId: string | null = null) {
       total: order.total,
       status: order.status,
       customerId,
+      paymentFlow: order.paymentFlow ?? null,
+      paymentStatus: order.paymentStatus ?? null,
+      paymentMethod: order.paymentMethod ?? null,
+      paymentDetail: order.paymentDetail ?? null,
+      mpPaymentId: order.mpPaymentId ?? null,
+      mpPreferenceId: order.mpPreferenceId ?? null,
+      mpInitPoint: order.mpInitPoint ?? null,
+      publicToken: order.publicToken ?? null,
+      paidAt: order.paidAt ?? null,
     });
 
     const insertItem = db.prepare(
@@ -1130,8 +1266,111 @@ export function updateOrderStatus(id: string, status: OrderStatus) {
   getDb().prepare("UPDATE orders SET status = ? WHERE id = ?").run(status, id);
 }
 
+export function updateOrderPreference(id: string, mpPreferenceId: string, mpInitPoint: string) {
+  getDb()
+    .prepare("UPDATE orders SET mp_preference_id = ?, mp_init_point = ? WHERE id = ?")
+    .run(mpPreferenceId, mpInitPoint, id);
+}
+
+export function updateOrderPayment(
+  id: string,
+  patch: {
+    paymentStatus?: PaymentStatus;
+    paymentMethod?: string;
+    paymentDetail?: string;
+    mpPaymentId?: string;
+    paidAt?: string;
+  },
+) {
+  getDb()
+    .prepare(
+      `UPDATE orders SET
+         payment_status = COALESCE(?, payment_status),
+         payment_method = COALESCE(?, payment_method),
+         payment_detail = COALESCE(?, payment_detail),
+         mp_payment_id = COALESCE(?, mp_payment_id),
+         paid_at = COALESCE(?, paid_at)
+       WHERE id = ?`,
+    )
+    .run(
+      patch.paymentStatus ?? null,
+      patch.paymentMethod ?? null,
+      patch.paymentDetail ?? null,
+      patch.mpPaymentId ?? null,
+      patch.paidAt ?? null,
+      id,
+    );
+}
+
 export function deleteOrder(id: string) {
   getDb().prepare("DELETE FROM orders WHERE id = ?").run(id);
+}
+
+type PaymentEventRow = {
+  id: number;
+  order_id: string;
+  mp_payment_id: string;
+  event_type: string;
+  mp_status: string;
+  mp_status_detail: string;
+  amount: number | null;
+  outcome: string;
+  message: string;
+  received_at: string;
+};
+
+export function recordPaymentEvent(event: {
+  orderId?: string;
+  mpPaymentId?: string;
+  eventType?: string;
+  mpStatus?: string;
+  mpStatusDetail?: string;
+  amount?: number | null;
+  outcome: string;
+  message?: string;
+}) {
+  getDb()
+    .prepare(
+      `INSERT INTO payment_events (order_id, mp_payment_id, event_type, mp_status, mp_status_detail, amount, outcome, message, received_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      event.orderId ?? "",
+      event.mpPaymentId ?? "",
+      event.eventType ?? "",
+      event.mpStatus ?? "",
+      event.mpStatusDetail ?? "",
+      event.amount ?? null,
+      event.outcome,
+      (event.message ?? "").slice(0, 500),
+      new Date().toISOString(),
+    );
+  // Mantém o histórico de notificações enxuto sem apagar os eventos mais recentes.
+  try {
+    getDb()
+      .prepare("DELETE FROM payment_events WHERE id <= (SELECT COALESCE(MAX(id), 0) - 1000 FROM payment_events)")
+      .run();
+  } catch {
+    // Se a limpeza falhar, o evento já foi gravado.
+  }
+}
+
+export function listPaymentEvents(limit = 10): PaymentEvent[] {
+  const rows = getDb()
+    .prepare("SELECT * FROM payment_events ORDER BY id DESC LIMIT ?")
+    .all(limit) as PaymentEventRow[];
+  return rows.map((row) => ({
+    id: row.id,
+    orderId: row.order_id,
+    mpPaymentId: row.mp_payment_id,
+    eventType: row.event_type,
+    mpStatus: row.mp_status,
+    mpStatusDetail: row.mp_status_detail,
+    amount: row.amount,
+    outcome: row.outcome,
+    message: row.message,
+    receivedAt: row.received_at,
+  }));
 }
 
 const SAO_PAULO_OFFSET_MS = 3 * 60 * 60 * 1000;
@@ -1150,7 +1389,7 @@ const money = (value: number) => Math.round(value * 100) / 100;
 
 export function salesReport(periodDays = 14): SalesReport {
   const all = listOrders(1000);
-  const valid = all.filter((order) => order.status !== "cancelado");
+  const valid = all.filter(countsAsRevenue);
   const period = Math.min(90, Math.max(7, Math.round(periodDays)));
 
   const lastPeriod = dayKeys(period);

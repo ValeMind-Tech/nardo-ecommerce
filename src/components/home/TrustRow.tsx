@@ -15,12 +15,14 @@ interface Fact {
 const linkClass = "tabular-nums mt-2 inline-flex min-h-11 items-center text-[14px] text-cobalt-700 hover:underline";
 
 /** Fileira de garantias reais, como a de "Escolha como pagar" do Mercado Livre. Destino do atalho "Como funciona". */
-export function TrustRow({ store }: { store: StoreInfo }) {
+export function TrustRow({ store, onlinePayments = false }: { store: StoreInfo; onlinePayments?: boolean }) {
   const facts: Fact[] = [
     {
       icon: Wallet,
-      title: "Pague na loja como preferir",
-      text: "Pix, cartão ou dinheiro. O pagamento é combinado com a equipe na hora de confirmar o pedido, sem pagar nada pelo site.",
+      title: onlinePayments ? "Pague online ou combine com a loja" : "Pague na loja como preferir",
+      text: onlinePayments
+        ? "Pix, cartão ou boleto pelo Mercado Pago com confirmação na hora, ou combine o pagamento com a equipe na hora de confirmar o pedido."
+        : "Pix, cartão ou dinheiro. O pagamento é combinado com a equipe na hora de confirmar o pedido, sem pagar nada pelo site.",
       link: { label: "Montar meu pedido", href: "/catalogo" },
     },
     {

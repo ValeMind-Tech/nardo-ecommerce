@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PAYMENT_STATUS_LABEL } from "@/lib/payments/status";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { AccountFrame, Panel } from "@/components/account/frames";
@@ -59,7 +60,7 @@ export default async function PedidoDetalhePage({ params }: { params: Promise<{ 
             <p className="tabular-nums font-display text-[1.35rem] font-bold text-mk-ink">{formatBRL(order.total)}</p>
           </div>
 
-          {order.status === "novo" ? (
+          {order.status === "novo" && !order.paymentStatus ? (
             <p className="mt-4 rounded-[14px] bg-mk-action-tint px-4 py-3 text-[14px] leading-6 text-mk-ink">
               Recebemos seu pedido. Confirmamos estoque, frete e detalhes pelo WhatsApp.
             </p>
@@ -73,6 +74,7 @@ export default async function PedidoDetalhePage({ params }: { params: Promise<{ 
             <div className="conta-card px-4 py-3">
               <dt className="text-[13px] font-medium text-mk-soft">Pagamento escolhido</dt>
               <dd className="mt-0.5 text-[15px] font-semibold text-mk-ink">{order.payment || "A combinar no WhatsApp"}</dd>
+              {order.paymentStatus ? <dd className="mt-1 text-sm text-mk-soft">{PAYMENT_STATUS_LABEL[order.paymentStatus]}</dd> : null}
             </div>
             {order.address || order.city ? (
               <div className="conta-card px-4 py-3 sm:col-span-2">

@@ -25,7 +25,7 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const NEW_TABLES = ["customers", "customer_sessions", "customer_tokens", "customer_addresses", "customer_consents"];
+const NEW_TABLES = ["customers", "customer_sessions", "customer_tokens", "customer_signup_codes", "customer_addresses", "customer_consents"];
 
 function tableNames(db: Database.Database) {
   return (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((row) => row.name);
@@ -86,6 +86,26 @@ describe("migração da área do cliente", () => {
     }
     assert.deepEqual(db.pragma("foreign_key_check"), []);
     assert.equal(db.pragma("integrity_check", { simple: true }), "ok");
+  });
+
+  it("preserva pedidos pagos de um banco da main sem atribuí-los a um cliente", () => {
+    const file = path.join(dir, "main.db");
+    const existing = new Database(file);
+    existing.exec(readFileSync(new URL("./fixtures/schema-antigo.sql", import.meta.url), "utf8"));
+    existing.exec(`
+      ALTER TABLE orders ADD COLUMN payment_flow TEXT;
+      ALTER TABLE orders ADD COLUMN payment_status TEXT;
+      ALTER TABLE orders ADD COLUMN public_token TEXT;
+      INSERT INTO orders (id, created_at, customer_name, customer_phone, fulfillment, payment, subtotal, total, payment_flow, payment_status, public_token)
+      VALUES ('ped-pago', '2026-01-02T00:00:00Z', 'Teste', '11999990000', 'retirada', 'Pix', 100, 100, 'pix', 'pago', 'token-preservado');
+    `);
+    existing.close();
+
+    const db = openWith(file);
+    assert.deepEqual(db.prepare("SELECT customer_id, payment_flow, payment_status, public_token FROM orders WHERE id = 'ped-pago'").get(), {
+      customer_id: null, payment_flow: "pix", payment_status: "pago", public_token: "token-preservado",
+    });
+    assert.deepEqual(db.pragma("foreign_key_check"), []);
   });
 
   it("banco NOVO: cria tudo, e rodar de novo (idempotente) não muda nada", () => {

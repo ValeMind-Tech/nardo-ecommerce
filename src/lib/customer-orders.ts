@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { validateCustomerSession } from "./customer-auth.ts";
 import { allowedOrigin, customerAreaEnabled } from "./customer-guard.ts";
-import { getDb, type FulfillmentKind, type OrderStatus } from "./db.ts";
+import { getDb, type FulfillmentKind, type OrderStatus, type PaymentStatus } from "./db.ts";
 
 export const STATUS_LABELS: Record<OrderStatus, string> = {
   novo: "Recebido",
@@ -19,6 +19,7 @@ export interface OrderSummary {
   createdAt: string;
   status: OrderStatus;
   statusLabel: string;
+  paymentStatus?: PaymentStatus;
   total: number;
   itemCount: number;
 }
@@ -41,6 +42,7 @@ interface SummaryRow {
   status: OrderStatus;
   total: number;
   item_count: number | null;
+  payment_status: PaymentStatus | null;
 }
 
 function toSummary(row: SummaryRow): OrderSummary {
@@ -49,6 +51,7 @@ function toSummary(row: SummaryRow): OrderSummary {
     createdAt: row.created_at,
     status: row.status,
     statusLabel: STATUS_LABELS[row.status] ?? row.status,
+    ...(row.payment_status ? { paymentStatus: row.payment_status } : {}),
     total: row.total,
     itemCount: row.item_count ?? 0,
   };
@@ -60,7 +63,7 @@ export function listCustomerOrders(customerId: string, page = 1, pageSize = 10) 
   const total = (db.prepare("SELECT COUNT(*) AS c FROM orders WHERE customer_id = ?").get(customerId) as { c: number }).c;
   const rows = db
     .prepare(
-      `SELECT o.id, o.created_at, o.status, o.total,
+      `SELECT o.id, o.created_at, o.status, o.total, o.payment_status,
               (SELECT SUM(quantity) FROM order_items i WHERE i.order_id = o.id) AS item_count
          FROM orders o
         WHERE o.customer_id = ?

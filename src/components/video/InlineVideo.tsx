@@ -25,6 +25,85 @@ export const useReducedMotion = () => useMediaQuery("(prefers-reduced-motion: re
 
 const FIT = { cover: "object-cover", contain: "object-contain" } as const;
 
+const NEAR_MARGIN = "400px";
+const RELEASE_MARGIN = "1200px";
+
+interface PlaybackScore {
+  ratio: number;
+  distance: number;
+}
+
+interface PlaybackEntry {
+  score: () => PlaybackScore;
+  allow: (value: boolean) => void;
+}
+
+interface PlaybackRegistration {
+  update: () => void;
+  dispose: () => void;
+}
+
+/**
+ * Um vídeo ambiente (card, grade, vitrine) toca por vez na página: o mais visível e mais perto do
+ * centro da tela ganha a vez. O feed e a galeria do produto têm um único candidato por vez, então
+ * continuam tocando normalmente. Isso evita vários decodificadores e downloads simultâneos no celular.
+ */
+const playbackEntries = new Map<symbol, PlaybackEntry>();
+let playbackOwner: symbol | null = null;
+
+function pickPlaybackOwner(): symbol | null {
+  let best: symbol | null = null;
+  let bestScore: PlaybackScore | null = null;
+  for (const [id, entry] of playbackEntries) {
+    const score = entry.score();
+    if (
+      !bestScore ||
+      score.ratio > bestScore.ratio + 0.02 ||
+      (Math.abs(score.ratio - bestScore.ratio) <= 0.02 && score.distance < bestScore.distance - 0.01)
+    ) {
+      best = id;
+      bestScore = score;
+    }
+  }
+  if (playbackOwner !== null && best !== null && best !== playbackOwner) {
+    const current = playbackEntries.get(playbackOwner);
+    const top = playbackEntries.get(best);
+    if (current && top) {
+      const currentScore = current.score();
+      const topScore = top.score();
+      if (Math.abs(currentScore.ratio - topScore.ratio) <= 0.02 && Math.abs(currentScore.distance - topScore.distance) <= 0.01) {
+        best = playbackOwner;
+      }
+    }
+  }
+  return best;
+}
+
+function syncPlaybackOwner(): void {
+  const next = pickPlaybackOwner();
+  if (next === playbackOwner) return;
+  const previous = playbackOwner;
+  playbackOwner = next;
+  if (previous !== null) playbackEntries.get(previous)?.allow(false);
+  if (next !== null) playbackEntries.get(next)?.allow(true);
+}
+
+function registerPlayback(entry: PlaybackEntry): PlaybackRegistration {
+  const id = Symbol("inline-video");
+  playbackEntries.set(id, entry);
+  syncPlaybackOwner();
+  return {
+    update: syncPlaybackOwner,
+    dispose: () => {
+      if (!playbackEntries.delete(id)) return;
+      if (playbackOwner === id) {
+        playbackOwner = null;
+        syncPlaybackOwner();
+      }
+    },
+  };
+}
+
 interface InlineVideoProps {
   video: ProductVideo;
   /** Condição extra do chamador (hover no card, item ativo do feed); soma-se à visibilidade. */
@@ -61,11 +140,15 @@ export function InlineVideo({
   className = "relative h-full w-full",
 }: InlineVideoProps) {
   const ref = useRef<HTMLVideoElement>(null);
-  const [seen, setSeen] = useState(false);
-  const near = seen || eager;
+  const [near, setNear] = useState(false);
+  const canLoad = near || eager;
   const [visible, setVisible] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [blocked, setBlocked] = useState(false);
+  const [slot, setSlot] = useState(false);
+  const metricsRef = useRef<PlaybackScore>({ ratio: 0, distance: 0 });
+  const playbackRef = useRef<PlaybackRegistration | null>(null);
+  const wasLoadedRef = useRef(false);
   const soundBlockedRef = useRef(onSoundBlocked);
   useEffect(() => {
     soundBlockedRef.current = onSoundBlocked;
@@ -75,15 +158,60 @@ export function InlineVideo({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const nearIO = new IntersectionObserver(([e]) => e.isIntersecting && setSeen(true), { rootMargin: "400px" });
-    const visibleIO = new IntersectionObserver(([e]) => setVisible(e.intersectionRatio >= 0.25), { threshold: [0, 0.25] });
+    const nearIO = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setNear(true);
+      },
+      { rootMargin: NEAR_MARGIN },
+    );
+    const farIO = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) setNear(false);
+      },
+      { rootMargin: RELEASE_MARGIN },
+    );
+    const visibleIO = new IntersectionObserver(
+      ([entry]) => {
+        metricsRef.current.ratio = entry.intersectionRatio;
+        const root = entry.rootBounds;
+        const rect = entry.boundingClientRect;
+        if (root) {
+          const dx = (rect.left + rect.right) / 2 - (root.left + root.right) / 2;
+          const dy = (rect.top + rect.bottom) / 2 - (root.top + root.bottom) / 2;
+          metricsRef.current.distance = Math.hypot(dx, dy) / Math.max(1, Math.hypot(root.width, root.height));
+        } else {
+          metricsRef.current.distance = 0;
+        }
+        setVisible(entry.intersectionRatio >= 0.25);
+        playbackRef.current?.update();
+      },
+      { threshold: [0, 0.25, 0.5, 0.75, 1] },
+    );
     nearIO.observe(el);
+    farIO.observe(el);
     visibleIO.observe(el);
     return () => {
       nearIO.disconnect();
+      farIO.disconnect();
       visibleIO.disconnect();
     };
   }, []);
+
+  // Fora da tela (além da margem de liberação), solta o recurso do <video> para não acumular
+  // decodificadores/requisições em grades e prateleiras longas; a capa continua no lugar.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (canLoad) {
+      wasLoadedRef.current = true;
+      return;
+    }
+    if (!wasLoadedRef.current) return;
+    wasLoadedRef.current = false;
+    el.pause();
+    setPlaying(false);
+    el.load();
+  }, [canLoad]);
 
   useEffect(() => {
     if (ref.current) ref.current.muted = muted;
@@ -91,7 +219,25 @@ export function InlineVideo({
 
   // Decisão da loja: o vídeo é o produto, então toca sozinho mesmo com movimento reduzido no aparelho.
   const autoplay = choice === "auto" && !blocked;
-  const shouldPlay = near && visible && gate && (choice === "play" || autoplay);
+  const wantsAmbient = canLoad && visible && gate && autoplay;
+
+  useEffect(() => {
+    if (!wantsAmbient) {
+      setSlot(false);
+      return;
+    }
+    const registration = registerPlayback({
+      score: () => metricsRef.current,
+      allow: (value) => setSlot(value),
+    });
+    playbackRef.current = registration;
+    return () => {
+      if (playbackRef.current === registration) playbackRef.current = null;
+      registration.dispose();
+    };
+  }, [wantsAmbient]);
+
+  const shouldPlay = canLoad && visible && gate && (choice === "play" || (autoplay && slot));
 
   useEffect(() => {
     const el = ref.current;
@@ -139,13 +285,13 @@ export function InlineVideo({
       ) : null}
       <video
         ref={ref}
-        src={near ? withBasePath(video.src) : undefined}
+        src={canLoad ? withBasePath(video.src) : undefined}
         muted
         loop
         playsInline
         width={720}
         height={1280}
-        preload={near ? "metadata" : "none"}
+        preload={canLoad ? "metadata" : "none"}
         aria-label={label}
         aria-hidden={label ? undefined : true}
         onPlaying={() => setPlaying(true)}

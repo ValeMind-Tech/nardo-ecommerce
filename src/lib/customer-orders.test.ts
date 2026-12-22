@@ -129,6 +129,22 @@ describe("meus pedidos", () => {
     assert.equal(kept.customer_id, null);
   });
 
+  it("mantém o vínculo do pedido ao atualizar o pagamento e expõe apenas o status", () => {
+    customer("cliente-pagamento");
+    order("pedido-online", "2026-01-07T10:00:00Z", "cliente-pagamento", {
+      paymentFlow: "pix", paymentStatus: "pendente", publicToken: "token-publico-para-o-pagamento",
+    });
+    assert.equal(orders.listCustomerOrders("cliente-pagamento").orders[0]?.paymentStatus, "pendente");
+
+    db.updateOrderPayment("pedido-online", { paymentStatus: "pago", mpPaymentId: "mp-interno", paidAt: "2026-01-07T10:01:00Z" });
+
+    const detail = orders.getCustomerOrder("cliente-pagamento", "pedido-online");
+    assert.equal(detail?.paymentStatus, "pago");
+    assert.equal(orders.listCustomerOrders("cliente-pagamento").orders[0]?.paymentStatus, "pago");
+    assert.equal(orders.getCustomerOrder("c1", "pedido-online"), null);
+    assert.doesNotMatch(JSON.stringify(detail), /token-publico-para-o-pagamento|mp-interno/);
+  });
+
   it("perfil: sem hash de senha, com o aceite mais recente", () => {
     const now = Date.now();
     db.getDb().prepare("INSERT INTO customer_consents (customer_id, kind, version, accepted_at) VALUES ('c1','terms','v1',?)").run(now - 1000);
