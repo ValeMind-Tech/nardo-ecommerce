@@ -87,7 +87,7 @@ export default async function AdminVideosPage({
           <Clapperboard className="mx-auto h-8 w-8 text-mk-soft" aria-hidden="true" />
           <p className="mt-3 font-display text-[18px] font-bold text-mk-ink">Nenhum vídeo enviado</p>
           <p className="mx-auto mt-1 max-w-md text-[14px] leading-5 text-mk-soft">
-            Sem vídeo próprio, o site mostra uma prévia gerada com a foto do produto. Envie o primeiro em poucos passos.
+            Sem vídeo próprio, o produto aparece só com a foto no site. Envie o primeiro em poucos passos.
           </p>
           {!showForm ? (
             <Link
@@ -169,9 +169,9 @@ export default async function AdminVideosPage({
         <div className="mt-5 flex flex-col gap-3 rounded-[16px] border border-mk-line bg-white px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-[13px] leading-5 text-mk-soft">
             <strong className="font-semibold text-mk-ink">
-              {withoutVideo.length} {withoutVideo.length === 1 ? "produto ainda usa" : "produtos ainda usam"}
+              {withoutVideo.length} {withoutVideo.length === 1 ? "produto ainda está" : "produtos ainda estão"}
             </strong>{" "}
-            a prévia automática da foto. Envie um vídeo para dar mais destaque a eles.
+            sem vídeo próprio. Envie um vídeo para dar mais destaque a eles.
           </p>
           {!showForm ? (
             <Link
