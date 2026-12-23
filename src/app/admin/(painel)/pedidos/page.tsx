@@ -6,6 +6,7 @@ import { SuccessBanner } from "@/components/admin/FormParts";
 import { orderStatusAction, refundOrderPaymentAction } from "@/app/admin/actions";
 import { listOrders, type Order, type OrderStatus, type PaymentStatus } from "@/lib/db";
 import { formatBRL } from "@/lib/catalog";
+import { requireAdmin } from "@/lib/auth";
 import {
   describeMercadoPagoDetail,
   isPaymentStatus,
@@ -96,6 +97,7 @@ export default async function AdminOrdersPage({
     erro?: string;
   }>;
 }) {
+  await requireAdmin();
   const { status = "", pagamento = "", atualizado, estorno, erro } = await searchParams;
   const orders = listOrders(200);
   const counts = { novo: 0, concluido: 0, cancelado: 0 } as Record<OrderStatus, number>;

@@ -23,7 +23,15 @@ const heading = "text-[14px] font-semibold text-mk-ink";
 const link = "inline-flex min-h-11 items-center lg:min-h-8 text-[13px] text-mk-soft hover:text-cobalt-700 hover:underline";
 const childLink = "inline-flex min-h-10 items-center lg:min-h-7 text-[12px] text-mk-soft hover:text-cobalt-700 hover:underline";
 
-export function Footer({ store, categories }: { store: StoreInfo; categories: Category[] }) {
+export function Footer({
+  store,
+  categories,
+  accountEnabled = false,
+}: {
+  store: StoreInfo;
+  categories: Category[];
+  accountEnabled?: boolean;
+}) {
   const roots = categories.filter((category) => !category.parentSlug);
   return (
     <footer className="border-t border-mk-line bg-white text-mk-ink">
@@ -78,6 +86,25 @@ export function Footer({ store, categories }: { store: StoreInfo; categories: Ca
                 </Link>
               </li>
             ))}
+            {accountEnabled ? (
+              <>
+                <li>
+                  <Link href="/conta" className={link}>
+                    Minha conta
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/termos" className={link}>
+                    Termos de uso
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/privacidade" className={link}>
+                    Política de privacidade
+                  </Link>
+                </li>
+              </>
+            ) : null}
             <li>
               <a href={buildGeneralWhatsAppUrl(store)} target="_blank" rel="noreferrer" className={link}>
                 Chamar no WhatsApp

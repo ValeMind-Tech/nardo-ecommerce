@@ -1,5 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import { withinWindowLimit } from "@/lib/admin-security";
+import { clientIp } from "@/lib/client-ip";
+import { addressCity, addressLine, getAddress } from "@/lib/customer-addresses";
+import { customerForOrder } from "@/lib/customer-orders";
+import { customerCookieName } from "@/lib/customer-http";
+import { normalizePhone } from "@/lib/phone";
 import {
   deleteOrder,
   insertOrder,
@@ -23,18 +29,14 @@ import { siteUrlFromRequest } from "@/lib/site-url";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_ORDERS_PER_WINDOW = 12;
-const WINDOW_MS = 10 * 60 * 1000;
-const hits = new Map<string, number[]>();
-
-function withinRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const recent = (hits.get(ip) ?? []).filter((time) => now - time < WINDOW_MS);
-  recent.push(now);
-  hits.set(ip, recent);
-  if (hits.size > 5000) hits.clear();
-  return recent.length <= MAX_ORDERS_PER_WINDOW;
-}
+// O IP pode ser compartilhado por muitos visitantes (proxy da hospedagem): os tetos por IP são folgados,
+// só contra abuso em massa. O limite que protege de verdade é o por telefone.
+// Pedidos válidos e requisições inválidas têm baldes separados: lixo não consome a cota de clientes de verdade.
+const MAX_INVALID_PER_IP = 300;
+const MAX_ORDERS_PER_IP = 60;
+const IP_WINDOW_MS = 10 * 60 * 1000;
+const MAX_ORDERS_PER_PHONE = 6;
+const PHONE_WINDOW_MS = 30 * 60 * 1000;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -51,7 +53,11 @@ const payloadSchema = z.object({
     .max(60),
   customer: z.object({
     name: z.string().trim().min(2, "Informe o nome.").max(120),
-    phone: z.string().trim().min(8, "Informe o WhatsApp.").max(30),
+    phone: z
+      .string()
+      .trim()
+      .max(30)
+      .refine((value) => normalizePhone(value) !== null, "Informe o WhatsApp com DDD (10 ou 11 números)."),
     email: z.string().trim().max(160).optional().default(""),
     city: z.string().trim().max(120).optional().default(""),
     address: z.string().trim().max(240).optional().default(""),
@@ -63,6 +69,9 @@ const payloadSchema = z.object({
   paymentMode: z.enum(["whatsapp", "mercadopago", "pix", "card"]).optional().default("whatsapp"),
   notes: z.string().trim().max(600).optional().default(""),
   couponCode: z.string().trim().max(30).optional().default(""),
+  // Só vale para cliente logado: preenche endereço e cidade com um endereço salvo dele.
+  addressId: z.string().max(64).optional(),
+  requireCustomer: z.boolean().optional(),
 });
 
 const FLOW_LABEL: Record<PaymentFlow, string> = {
@@ -77,26 +86,36 @@ function genericOnlineError(mode: "mercadopago" | "pix" | "card"): string {
   return "Não foi possível iniciar o pagamento no Mercado Pago. Tente novamente ou envie o pedido pelo WhatsApp.";
 }
 
-export async function POST(request: Request) {
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip") ||
-    "local";
+export async function POST(request: NextRequest) {
+  const ip = clientIp(request.headers);
 
-  if (!withinRateLimit(ip)) {
-    return NextResponse.json({ ok: false, error: "Muitos pedidos seguidos. Aguarde alguns minutos." }, { status: 429 });
-  }
+  const tooMany = () =>
+    NextResponse.json({ ok: false, error: "Muitos pedidos seguidos. Aguarde alguns minutos." }, { status: 429 });
+  // Requisição inválida: responde 400 e só conta no balde de inválidas (que nunca bloqueia pedidos válidos).
+  const invalid = (error: string) =>
+    withinWindowLimit(`orders-invalid:ip:${ip}`, MAX_INVALID_PER_IP, IP_WINDOW_MS)
+      ? NextResponse.json({ ok: false, error }, { status: 400 })
+      : tooMany();
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ ok: false, error: "Pedido inválido." }, { status: 400 });
+    return invalid("Pedido inválido.");
   }
 
   const parsed = payloadSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ ok: false, error: parsed.error.issues[0].message }, { status: 400 });
+  if (!parsed.success) return invalid(parsed.error.issues[0].message);
+
+  const customerId = customerForOrder(request.cookies.get(customerCookieName())?.value, request.headers.get("origin"));
+  if (parsed.data.requireCustomer && !customerId) {
+    return NextResponse.json({ ok: false, error: "Entre novamente para registrar o pedido na sua conta." }, { status: 401 });
+  }
+  const saved = customerId && parsed.data.fulfillment !== "retirada" && parsed.data.addressId
+    ? getAddress(customerId, parsed.data.addressId)
+    : null;
+  if (customerId && parsed.data.fulfillment !== "retirada" && parsed.data.addressId && !saved) {
+    return NextResponse.json({ ok: false, error: "Escolha outro endereço ou informe o endereço de entrega." }, { status: 409 });
   }
 
   const mode = parsed.data.paymentMode;
@@ -153,8 +172,15 @@ export async function POST(request: Request) {
     ...line,
     lineTotal: Math.round(line.unitPrice * line.quantity * 100) / 100,
   }));
-  if (!items.length) {
-    return NextResponse.json({ ok: false, error: "Nenhum item válido no pedido." }, { status: 400 });
+  if (!items.length) return invalid("Nenhum item válido no pedido.");
+
+  // Só pedidos completos e válidos chegam aqui e gastam as cotas por IP e por telefone.
+  const phoneKey = normalizePhone(parsed.data.customer.phone) as string;
+  if (
+    !withinWindowLimit(`orders:ip:${ip}`, MAX_ORDERS_PER_IP, IP_WINDOW_MS) ||
+    !withinWindowLimit(`orders:phone:${phoneKey}`, MAX_ORDERS_PER_PHONE, PHONE_WINDOW_MS)
+  ) {
+    return tooMany();
   }
 
   const subtotal = Math.round(items.reduce((sum, item) => sum + item.lineTotal, 0) * 100) / 100;
@@ -180,6 +206,10 @@ export async function POST(request: Request) {
     );
   }
 
+  // Cliente logado: o pedido fica ligado à conta (id vindo só da sessão). Convidado segue como sempre.
+  const address = saved ? addressLine(saved) : parsed.data.customer.address;
+  const city = saved ? addressCity(saved) : parsed.data.customer.city;
+
   const id = `ped-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const publicToken = online ? newOrderToken() : undefined;
   const paymentFlow: PaymentFlow | undefined =
@@ -191,8 +221,8 @@ export async function POST(request: Request) {
     customerName: parsed.data.customer.name,
     customerPhone: parsed.data.customer.phone,
     ...(email ? { customerEmail: email } : {}),
-    city: parsed.data.customer.city,
-    address: parsed.data.customer.address,
+    city,
+    address,
     fulfillment: parsed.data.fulfillment,
     payment: paymentFlow ? FLOW_LABEL[paymentFlow] : parsed.data.payment || "A combinar",
     notes: parsed.data.notes,
@@ -212,7 +242,7 @@ export async function POST(request: Request) {
   };
 
   try {
-    insertOrder(order);
+    insertOrder(order, customerId);
   } catch {
     return NextResponse.json({ ok: false, error: "Não foi possível registrar o pedido." }, { status: 500 });
   }

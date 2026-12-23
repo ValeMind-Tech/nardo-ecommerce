@@ -1,19 +1,38 @@
 import "server-only";
 
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
-  countAdminUsers,
-  findAdminUser,
-  findAdminUserById,
-  insertAdminUser,
-  type AdminUser,
-} from "@/lib/db";
-import { hashPassword, verifyPassword } from "@/lib/password";
+  createAdminSession,
+  DEVICE_MAX_AGE_MS,
+  issueDeviceToken,
+  revokeAdminSession,
+  revokeOtherAdminSessions,
+  SESSION_MAX_AGE_MS,
+  validateAdminSession,
+  verifyDeviceToken,
+  type DeviceContext,
+} from "@/lib/admin-security";
+import { cookieName as nameFor, cookieOptions, DEVICE_COOKIE, expiredCookieOptions, SESSION_COOKIE } from "@/lib/cookie-options";
+import { countAdminUsers, insertAdminUser, type AdminUser } from "@/lib/db";
+import { hashPassword } from "@/lib/password";
 
-const COOKIE = "nv_admin_session";
-const MAX_AGE = 60 * 60 * 24 * 7;
+const LEGACY_COOKIE = SESSION_COOKIE;
+
+// A loja pode rodar em HTTP puro na VPS. Ligue COOKIE_SECURE=1 quando houver HTTPS.
+function cookieSecure(): boolean {
+  return process.env.COOKIE_SECURE === "1";
+}
+
+// O prefixo __Host- exige Secure, então só vale quando o cookie é seguro.
+function cookieName(): string {
+  return nameFor(SESSION_COOKIE, cookieSecure());
+}
+
+function deviceCookieName(): string {
+  return nameFor(DEVICE_COOKIE, cookieSecure());
+}
 
 function adminUsername(): string {
   return (process.env.ADMIN_USERNAME || "nardo").trim().toLowerCase();
@@ -56,54 +75,39 @@ export function ensureAdminUser(): void {
   }
 }
 
-export function checkCredentials(username: string, password: string): AdminUser | null {
-  const found = findAdminUser(username.trim().toLowerCase());
-  if (!found || !verifyPassword(password, found.passwordHash)) return null;
-  return { id: found.id, username: found.username, name: found.name, createdAt: found.createdAt };
-}
-
-function sign(payload: string): string {
-  return createHmac("sha256", sessionSecret()).update(payload).digest("hex");
-}
-
-function safeEqual(value: string, expected: string): boolean {
-  if (value.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(value), Buffer.from(expected));
+/** Cookie de dispositivo conhecido (assinado) e o segredo para conferi-lo. */
+export async function deviceContext(): Promise<DeviceContext> {
+  return { token: (await cookies()).get(deviceCookieName())?.value, secret: sessionSecret() };
 }
 
 export async function createSession(userId: string) {
-  const expiry = Date.now() + MAX_AGE * 1000;
-  const payload = `${userId}.${expiry}`;
-  (await cookies()).set(COOKIE, `${payload}.${sign(payload)}`, {
-    httpOnly: true,
-    sameSite: "lax",
-    // A loja pode rodar em HTTP puro na VPS. Ligue COOKIE_SECURE=1 quando houver HTTPS.
-    secure: process.env.COOKIE_SECURE === "1",
-    path: "/",
-    maxAge: MAX_AGE,
-  });
+  const token = createAdminSession(userId);
+  const jar = await cookies();
+  jar.delete(LEGACY_COOKIE);
+  jar.set(cookieName(), token, cookieOptions(cookieSecure(), SESSION_MAX_AGE_MS / 1000));
+
+  // Marca este navegador como conhecido por 90 dias. Mantém o cookie atual se ainda for válido.
+  const secret = sessionSecret();
+  if (secret && !verifyDeviceToken(jar.get(deviceCookieName())?.value, userId, secret)) {
+    jar.set(deviceCookieName(), issueDeviceToken(userId, secret), cookieOptions(cookieSecure(), DEVICE_MAX_AGE_MS / 1000));
+  }
 }
 
 export async function destroySession() {
-  (await cookies()).delete(COOKIE);
+  const jar = await cookies();
+  revokeAdminSession(jar.get(cookieName())?.value);
+  // Cookie __Host- só some se o apagamento repetir Secure e Path=/.
+  jar.set(cookieName(), "", expiredCookieOptions(cookieSecure()));
+  jar.delete(LEGACY_COOKIE);
+}
+
+/** Depois de trocar a senha: encerra as outras sessões e mantém só a atual. */
+export async function revokeOtherSessions(userId: string) {
+  revokeOtherAdminSessions(userId, (await cookies()).get(cookieName())?.value);
 }
 
 export async function currentAdmin(): Promise<AdminUser | null> {
-  const value = (await cookies()).get(COOKIE)?.value;
-  if (!value) return null;
-
-  const parts = value.split(".");
-  if (parts.length < 3) return null;
-
-  const signature = parts.pop() as string;
-  const rawExpiry = parts.pop() as string;
-  const userId = parts.join(".");
-  const expiry = Number(rawExpiry);
-
-  if (!userId || !Number.isFinite(expiry) || expiry < Date.now()) return null;
-  if (!safeEqual(signature, sign(`${userId}.${rawExpiry}`))) return null;
-
-  return findAdminUserById(userId);
+  return validateAdminSession((await cookies()).get(cookieName())?.value);
 }
 
 export async function isAdmin(): Promise<boolean> {

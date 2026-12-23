@@ -3,16 +3,26 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { adminConfigured, checkCredentials, createSession, destroySession, ensureAdminUser, requireAdminAction } from "@/lib/auth";
+import { headers } from "next/headers";
+import { authenticate, checkCurrentPassword } from "@/lib/admin-security";
+import {
+  adminConfigured,
+  createSession,
+  destroySession,
+  deviceContext,
+  ensureAdminUser,
+  requireAdminAction,
+  revokeOtherSessions,
+} from "@/lib/auth";
+import { clientIp } from "@/lib/client-ip";
 import type { Campaign, Category, Product, Promo, OpeningHours } from "@/lib/catalog-types";
-import { hashPassword, verifyPassword } from "@/lib/password";
+import { hashPassword } from "@/lib/password";
 import {
   deleteCampaign,
   deleteCategory,
   deleteProduct,
   deletePromo,
   deleteReel,
-  findAdminUser,
   findOrderById,
   findProductById,
   findReelById,
@@ -102,9 +112,15 @@ export async function loginAction(_prev: ActionState, form: FormData): Promise<A
   const username = String(form.get("username") ?? "").trim();
   const password = String(form.get("password") ?? "");
   if (!username || !password) return { error: "Informe usuário e senha." };
-  const user = checkCredentials(username, password);
-  if (!user) return { error: "Usuário ou senha incorretos." };
-  await createSession(user.id);
+  const result = authenticate(username, password, clientIp(await headers()), Date.now(), await deviceContext());
+  if (!result.ok) {
+    return {
+      error: result.blocked
+        ? "Muitas tentativas. Aguarde um pouco e tente de novo."
+        : "Usuário ou senha incorretos.",
+    };
+  }
+  await createSession(result.user.id);
   redirect("/admin");
 }
 
@@ -119,16 +135,16 @@ export async function changePasswordAction(_prev: ActionState, form: FormData): 
   const next = String(form.get("newPassword") ?? "");
   const confirmation = String(form.get("confirmPassword") ?? "");
 
-  const found = findAdminUser(user.username);
-  if (!found || !verifyPassword(current, found.passwordHash)) {
-    return { error: "A senha atual está incorreta." };
-  }
+  const check = checkCurrentPassword(user.id, current);
+  if (check === "blocked") return { error: "Muitas tentativas. Aguarde um pouco e tente de novo." };
+  if (check === "wrong") return { error: "A senha atual está incorreta." };
   if (next.length < 8) return { error: "A nova senha precisa ter pelo menos 8 caracteres." };
   if (next.length > 128) return { error: "A nova senha é longa demais." };
   if (next === current) return { error: "Escolha uma senha diferente da atual." };
   if (next !== confirmation) return { error: "A confirmação não confere com a nova senha." };
 
   updateAdminUserPassword(user.id, hashPassword(next));
+  await revokeOtherSessions(user.id);
   redirect("/admin/conta?salvo=1");
 }
 

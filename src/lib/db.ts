@@ -18,6 +18,7 @@ import { CATEGORIES } from "../data/categories.ts";
 import { PROMOS } from "../data/promos.ts";
 import { CAMPAIGNS } from "../data/campaigns.ts";
 import { REELS } from "../data/videos.ts";
+import { CUSTOMER_SCHEMA_SQL, ORDERS_CUSTOMER_COLUMN_SQL, ORDERS_CUSTOMER_INDEX_SQL } from "./customer-schema.ts";
 import { STORE } from "../data/store.ts";
 import { OPENING_HOURS } from "./hours.ts";
 import { previewVideoFor } from "./videos.ts";
@@ -320,6 +321,21 @@ function migrate(db: Database.Database) {
       password_hash TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS admin_sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      last_used_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_admin_sessions_user ON admin_sessions(user_id);
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      key TEXT PRIMARY KEY,
+      count INTEGER NOT NULL DEFAULT 0,
+      window_start INTEGER NOT NULL,
+      blocked_until INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS orders (
       id TEXT PRIMARY KEY,
       created_at TEXT NOT NULL,
@@ -387,6 +403,13 @@ function migrate(db: Database.Database) {
       db.exec(`ALTER TABLE orders ADD COLUMN ${name} ${type}`);
     }
   }
+
+  // Área do cliente: tabelas novas e a coluna orders.customer_id (nula para convidados). Só acrescenta.
+  db.exec(CUSTOMER_SCHEMA_SQL);
+  if (!orderColumns.some((column) => column.name === "customer_id")) {
+    db.exec(ORDERS_CUSTOMER_COLUMN_SQL);
+  }
+  db.exec(ORDERS_CUSTOMER_INDEX_SQL);
 
   // Bancos criados antes das subcategorias ganham a coluna de categoria pai sem perder dados.
   const categoryColumns = db.prepare("PRAGMA table_info(categories)").all() as Array<{ name: string }>;
@@ -1187,16 +1210,16 @@ export function findOrderById(id: string): Order | undefined {
   return toOrder(row, itemRows.map(toOrderItem));
 }
 
-export function insertOrder(order: Order) {
+export function insertOrder(order: Order, customerId: string | null = null) {
   const db = getDb();
   db.transaction(() => {
     db.prepare(
       `INSERT INTO orders
         (id, created_at, customer_name, customer_phone, customer_email, city, address, fulfillment, payment, notes, coupon_code, discount, subtotal, total, status,
-         payment_flow, payment_status, payment_method, payment_detail, mp_payment_id, mp_preference_id, mp_init_point, public_token, paid_at)
+         payment_flow, payment_status, payment_method, payment_detail, mp_payment_id, mp_preference_id, mp_init_point, public_token, paid_at, customer_id)
        VALUES
         (@id, @createdAt, @customerName, @customerPhone, @customerEmail, @city, @address, @fulfillment, @payment, @notes, @couponCode, @discount, @subtotal, @total, @status,
-         @paymentFlow, @paymentStatus, @paymentMethod, @paymentDetail, @mpPaymentId, @mpPreferenceId, @mpInitPoint, @publicToken, @paidAt)`,
+         @paymentFlow, @paymentStatus, @paymentMethod, @paymentDetail, @mpPaymentId, @mpPreferenceId, @mpInitPoint, @publicToken, @paidAt, @customerId)`,
     ).run({
       id: order.id,
       createdAt: order.createdAt,
@@ -1213,6 +1236,7 @@ export function insertOrder(order: Order) {
       subtotal: order.subtotal,
       total: order.total,
       status: order.status,
+      customerId,
       paymentFlow: order.paymentFlow ?? null,
       paymentStatus: order.paymentStatus ?? null,
       paymentMethod: order.paymentMethod ?? null,

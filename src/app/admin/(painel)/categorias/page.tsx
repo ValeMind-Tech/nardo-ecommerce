@@ -6,6 +6,7 @@ import { CategoryIcon } from "@/components/home/CategoryIcon";
 import { DeleteButton, SuccessBanner } from "@/components/admin/FormParts";
 import { deleteCategoryAction } from "@/app/admin/actions";
 import { listCategories, listProducts } from "@/lib/db";
+import { requireAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export default async function AdminCategoriesPage({
 }: {
   searchParams: Promise<{ editar?: string; salvo?: string; excluida?: string; erro?: string; nova?: string; pai?: string }>;
 }) {
+  await requireAdmin();
   const { editar, salvo, excluida, erro, nova, pai } = await searchParams;
   const categories = listCategories();
   const products = listProducts();
