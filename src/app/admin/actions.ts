@@ -18,8 +18,11 @@ import {
   findReelById,
   insertCategory,
   insertProduct,
+  isCampaignPhotoInUse,
+  isProductImageInUse,
   isReelMediaInUse,
   listCampaigns,
+  listCampaignsWithMeta,
   listCategories,
   nextProductId,
   productSlugExists,
@@ -131,6 +134,31 @@ export async function changePasswordAction(_prev: ActionState, form: FormData): 
 
 /* ---------- Produtos ---------- */
 
+const UPLOADED_IMAGE_PATH = (folder: string) =>
+  new RegExp(`^/media/${folder}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.webp$`);
+const UPLOADED_PRODUCT_IMAGE = UPLOADED_IMAGE_PATH("products");
+const UPLOADED_CAMPAIGN_PHOTO = UPLOADED_IMAGE_PATH("campaigns");
+
+/** Remove a foto antiga de produto só se for um arquivo enviado pelo painel e nenhum produto usar mais. */
+async function removeUnusedProductImage(publicPath: string): Promise<void> {
+  if (!UPLOADED_PRODUCT_IMAGE.test(publicPath) || isProductImageInUse(publicPath)) return;
+  try {
+    await removeImageUpload(publicPath);
+  } catch {
+    // Falha ao limpar a foto antiga não pode impedir o salvamento ou a exclusão do produto.
+  }
+}
+
+/** Remove a foto antiga de campanha só se for um arquivo enviado pelo painel e nenhuma campanha usar mais. */
+async function removeUnusedCampaignPhoto(publicPath: string): Promise<void> {
+  if (!UPLOADED_CAMPAIGN_PHOTO.test(publicPath) || isCampaignPhotoInUse(publicPath)) return;
+  try {
+    await removeImageUpload(publicPath);
+  } catch {
+    // Falha ao limpar a foto antiga não pode impedir o salvamento ou a exclusão da campanha.
+  }
+}
+
 const productFields = z.object({
   id: z.string().optional(),
   name: z.string().min(2, "Informe o nome do produto."),
@@ -152,6 +180,8 @@ export async function productAction(_prev: ActionState, form: FormData): Promise
   let saved = "";
   try {
     const id = text(form, "id");
+    const existing = id ? findProductById(id) : undefined;
+    if (id && !existing) return { error: "Produto não encontrado. Atualize a página e tente de novo." };
     const parsed = productFields.safeParse({
       id: id || undefined,
       name: text(form, "name"),
@@ -177,7 +207,9 @@ export async function productAction(_prev: ActionState, form: FormData): Promise
     const currentImage = text(form, "currentImage");
     const imageFile = fileOf(form, "imageFile");
     if (!imageFile && !currentImage) return { error: "Envie a foto principal do produto." };
-    const image = imageFile ? await saveImage(imageFile, "products", 1200) : currentImage;
+    const previousImage = existing?.image ?? currentImage;
+    const newImage = imageFile ? await saveImage(imageFile, "products", 1200) : "";
+    const image = newImage || currentImage;
 
     const product: Product = {
       id: id || nextProductId(),
@@ -199,8 +231,17 @@ export async function productAction(_prev: ActionState, form: FormData): Promise
       variants: data.variants,
     };
 
-    if (id) updateProduct(id, product);
-    else insertProduct(product);
+    try {
+      if (id) updateProduct(id, product);
+      else insertProduct(product);
+    } catch (error) {
+      // Não deixa a imagem recém-enviada órfã se o cadastro falhar (ex.: SKU repetido).
+      if (newImage) await removeImageUpload(newImage).catch(() => {});
+      throw error;
+    }
+    if (newImage && previousImage && previousImage !== image) {
+      await removeUnusedProductImage(previousImage);
+    }
     saved = product.name;
   } catch (error) {
     return fail(error);
@@ -212,7 +253,9 @@ export async function productAction(_prev: ActionState, form: FormData): Promise
 export async function deleteProductAction(form: FormData) {
   await requireAdminAction();
   const id = text(form, "id");
+  const product = id ? findProductById(id) : undefined;
   if (id) deleteProduct(id);
+  if (product) await removeUnusedProductImage(product.image);
   refresh();
   redirect("/admin/produtos?excluido=1");
 }
@@ -401,6 +444,8 @@ export async function campaignAction(_prev: ActionState, form: FormData): Promis
   let saved = "";
   try {
     const id = text(form, "id");
+    const existing = id ? listCampaignsWithMeta().find((item) => item.campaign.id === id)?.campaign : undefined;
+    if (id && !existing) return { error: "Campanha não encontrada. Atualize a página e tente de novo." };
     const parsed = campaignFields.safeParse({
       id: id || undefined,
       productId: text(form, "productId"),
@@ -413,7 +458,9 @@ export async function campaignAction(_prev: ActionState, form: FormData): Promis
     const currentPhoto = text(form, "currentPhoto");
     const photoFile = fileOf(form, "photoFile");
     if (!photoFile && !currentPhoto) return { error: "Envie a foto da campanha." };
-    const photo = photoFile ? await saveImage(photoFile, "campaigns", 1920) : currentPhoto;
+    const previousPhoto = existing?.photo ?? currentPhoto;
+    const newPhoto = photoFile ? await saveImage(photoFile, "campaigns", 1920) : "";
+    const photo = newPhoto || currentPhoto;
     const videos = form.getAll("videos").map(String).filter(Boolean);
     const campaign: Campaign = {
       id: id || `camp-${slugify(data.title)}-${Date.now().toString(36)}`,
@@ -424,7 +471,15 @@ export async function campaignAction(_prev: ActionState, form: FormData): Promis
       ...(videos.length ? { videos } : {}),
     };
     const order = data.sortOrder ?? listCampaigns().length;
-    upsertCampaign(campaign, order, checked(form, "active"));
+    try {
+      upsertCampaign(campaign, order, checked(form, "active"));
+    } catch (error) {
+      if (newPhoto) await removeImageUpload(newPhoto).catch(() => {});
+      throw error;
+    }
+    if (newPhoto && previousPhoto && previousPhoto !== photo) {
+      await removeUnusedCampaignPhoto(previousPhoto);
+    }
     saved = campaign.title;
   } catch (error) {
     return fail(error);
@@ -436,7 +491,9 @@ export async function campaignAction(_prev: ActionState, form: FormData): Promis
 export async function deleteCampaignAction(form: FormData) {
   await requireAdminAction();
   const id = text(form, "id");
+  const campaign = id ? listCampaignsWithMeta().find((item) => item.campaign.id === id)?.campaign : undefined;
   if (id) deleteCampaign(id);
+  if (campaign) await removeUnusedCampaignPhoto(campaign.photo);
   refresh();
   redirect("/admin/campanhas?excluida=1");
 }

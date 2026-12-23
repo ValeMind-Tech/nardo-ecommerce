@@ -3,6 +3,16 @@
 export const MAX_VIDEO_BYTES = 64 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 
+export const IMAGE_MIME = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
+
+/** Validação da foto/capa no navegador antes de enviar (tipo e tamanho). */
+export function validateImageInput(size: number, mime: string): string | null {
+  if (!IMAGE_MIME.has(mime.toLowerCase().split(";")[0].trim())) return "Use uma imagem JPG, PNG, WebP ou AVIF.";
+  if (size === 0) return "O arquivo está vazio.";
+  if (size > MAX_IMAGE_BYTES) return "A imagem passa de 15 MB. Reduza antes de enviar.";
+  return null;
+}
+
 export type VideoExtension = "mp4" | "webm" | "mov";
 
 export interface VideoFormat {

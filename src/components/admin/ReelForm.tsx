@@ -21,10 +21,8 @@ import { FormMessage, hintClass } from "@/components/admin/FormParts";
 import type { Product } from "@/lib/catalog-types";
 import type { Reel } from "@/lib/db";
 import { formatBRL } from "@/lib/catalog";
-import { MAX_IMAGE_BYTES, resolveVideoFormat, validateVideoInput, type VideoFormat } from "@/lib/video-files";
+import { resolveVideoFormat, validateImageInput, validateVideoInput, type VideoFormat } from "@/lib/video-files";
 import { formatDuration } from "@/lib/videos";
-
-const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 
 const STEPS = [
   { n: 1, title: "Produto", detail: "Escolha o produto do vídeo" },
@@ -54,9 +52,7 @@ function discardTempUpload(src: string) {
 }
 
 function validateImage(file: File): string | null {
-  if (!IMAGE_TYPES.has(file.type)) return "Use uma imagem JPG, PNG, WebP ou AVIF.";
-  if (file.size > MAX_IMAGE_BYTES) return "A imagem passa de 15 MB. Reduza antes de enviar.";
-  return null;
+  return validateImageInput(file.size, file.type);
 }
 
 function humanSize(bytes: number): string {

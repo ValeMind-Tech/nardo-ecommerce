@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { hintClass, labelClass } from "@/components/admin/FormParts";
+import { validateImageInput } from "@/lib/video-files";
 
 export function ImageField({
   name,
@@ -19,6 +20,8 @@ export function ImageField({
 }) {
   const [preview, setPreview] = useState<string | null>(current ?? null);
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const acceptedRef = useRef<File | null>(null);
 
   useEffect(() => () => {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -43,18 +46,49 @@ export function ImageField({
             accept="image/jpeg,image/png,image/webp,image/avif"
             className="sr-only"
             required={required && !current}
+            aria-invalid={error ? true : undefined}
             onChange={(event) => {
-              const file = event.target.files?.[0];
+              const input = event.currentTarget;
+              const file = input.files?.[0];
               if (!file) return;
+              const problem = validateImageInput(file.size, file.type);
+              if (problem) {
+                // Mantém a escolha válida anterior (se houver) e mostra o motivo na hora.
+                const previous = acceptedRef.current;
+                if (previous) {
+                  try {
+                    const transfer = new DataTransfer();
+                    transfer.items.add(previous);
+                    input.files = transfer.files;
+                  } catch {
+                    input.value = "";
+                    acceptedRef.current = null;
+                    setObjectUrl(null);
+                    setPreview(current ?? null);
+                  }
+                } else {
+                  input.value = "";
+                }
+                setError(problem);
+                return;
+              }
+              acceptedRef.current = file;
               if (objectUrl) URL.revokeObjectURL(objectUrl);
               const url = URL.createObjectURL(file);
               setObjectUrl(url);
               setPreview(url);
+              setError(null);
             }}
           />
         </label>
       </div>
-      {hint ? <p className={hintClass}>{hint}</p> : null}
+      {error ? (
+        <p role="alert" className="mt-1.5 rounded-[10px] bg-brick-50 px-3 py-2 text-[12px] font-medium leading-4 text-brick-600">
+          {error}
+        </p>
+      ) : hint ? (
+        <p className={hintClass}>{hint}</p>
+      ) : null}
     </div>
   );
 }

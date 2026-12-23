@@ -4,9 +4,7 @@ import { mkdir, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
-import { MAX_IMAGE_BYTES } from "@/lib/video-files";
-
-const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
+import { IMAGE_MIME, MAX_IMAGE_BYTES } from "@/lib/video-files";
 
 export function uploadDir(): string {
   return path.join(process.env.DATA_DIR ?? path.join(process.cwd(), "data"), "uploads");
@@ -25,15 +23,21 @@ export function mediaPath(folder: string, file: string): string {
 export async function saveImage(file: File, folder: string, maxWidth = 1600): Promise<string> {
   if (!file || !(file instanceof File) || file.size === 0) throw new Error("Escolha uma imagem.");
   if (file.size > MAX_IMAGE_BYTES) throw new Error("A imagem passa de 15 MB. Reduza antes de enviar.");
-  if (!IMAGE_TYPES.has(file.type)) throw new Error("Use uma imagem JPG, PNG, WebP ou AVIF.");
+  if (!IMAGE_MIME.has(file.type.toLowerCase())) throw new Error("Use uma imagem JPG, PNG, WebP ou AVIF.");
 
   const dir = await ensureUploadDir(folder);
   const base = randomUUID();
-  const buffer = Buffer.from(await file.arrayBuffer());
-  const pipeline = sharp(buffer).rotate().resize({ width: maxWidth, withoutEnlargement: true });
-
-  await pipeline.clone().webp({ quality: 84 }).toFile(path.join(dir, `${base}.webp`));
-  await pipeline.clone().resize({ width: 480, withoutEnlargement: true }).webp({ quality: 78 }).toFile(path.join(dir, `${base}-480w.webp`));
+  try {
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const pipeline = sharp(buffer).rotate().resize({ width: maxWidth, withoutEnlargement: true });
+    await pipeline.clone().webp({ quality: 84 }).toFile(path.join(dir, `${base}.webp`));
+    await pipeline.clone().resize({ width: 480, withoutEnlargement: true }).webp({ quality: 78 }).toFile(path.join(dir, `${base}-480w.webp`));
+  } catch {
+    // Arquivo corrompido ou que não é imagem de verdade: limpa restos e devolve mensagem clara.
+    await removeUpload(mediaPath(folder, `${base}.webp`)).catch(() => {});
+    await removeUpload(mediaPath(folder, `${base}-480w.webp`)).catch(() => {});
+    throw new Error("Não foi possível ler a imagem. Use um arquivo JPG, PNG, WebP ou AVIF válido.");
+  }
   return mediaPath(folder, `${base}.webp`);
 }
 

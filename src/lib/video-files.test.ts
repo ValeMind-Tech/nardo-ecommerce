@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  MAX_IMAGE_BYTES,
   MAX_VIDEO_BYTES,
   hasVideoMagic,
   isVideoUploadPath,
   resolveVideoFormat,
+  validateImageInput,
   validateVideoInput,
 } from "./video-files.ts";
 
@@ -22,6 +24,19 @@ test("validação de entrada bloqueia vazio, formato inválido e acima de 64 MB"
   assert.match(validateVideoInput(1024, "a.avi", "video/x-msvideo") ?? "", /Formato/);
   assert.match(validateVideoInput(MAX_VIDEO_BYTES + 1, "a.mp4", "video/mp4") ?? "", /64 MB/);
   assert.equal(validateVideoInput(MAX_VIDEO_BYTES, "a.mp4", "video/mp4"), null);
+});
+
+test("validação de imagem bloqueia tipo inválido, vazio e acima de 15 MB", () => {
+  assert.equal(validateImageInput(1024, "image/jpeg"), null);
+  assert.equal(validateImageInput(1024, "image/png"), null);
+  assert.equal(validateImageInput(1024, "image/webp"), null);
+  assert.equal(validateImageInput(1024, "image/avif"), null);
+  assert.equal(validateImageInput(1024, "IMAGE/WEBP; charset=binary"), null);
+  assert.match(validateImageInput(1024, "image/gif") ?? "", /JPG, PNG, WebP ou AVIF/);
+  assert.match(validateImageInput(1024, "video/mp4") ?? "", /JPG, PNG, WebP ou AVIF/);
+  assert.match(validateImageInput(0, "image/jpeg") ?? "", /vazio/);
+  assert.match(validateImageInput(MAX_IMAGE_BYTES + 1, "image/jpeg") ?? "", /15 MB/);
+  assert.equal(validateImageInput(MAX_IMAGE_BYTES, "image/jpeg"), null);
 });
 
 test("assinatura do container precisa bater com a extensão", () => {

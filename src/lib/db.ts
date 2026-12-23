@@ -717,6 +717,16 @@ export function isReelMediaInUse(publicPath: string): boolean {
   return Boolean(getDb().prepare("SELECT 1 FROM reels WHERE src = ? OR poster = ? LIMIT 1").get(publicPath, publicPath));
 }
 
+export function isProductImageInUse(image: string): boolean {
+  if (!image) return false;
+  return Boolean(getDb().prepare("SELECT 1 FROM products WHERE image = ? LIMIT 1").get(image));
+}
+
+export function isCampaignPhotoInUse(photo: string): boolean {
+  if (!photo) return false;
+  return Boolean(getDb().prepare("SELECT 1 FROM campaigns WHERE photo = ? LIMIT 1").get(photo));
+}
+
 function readSetting<T>(key: string, fallback: T): T {
   const row = getDb().prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
   if (!row) return fallback;
