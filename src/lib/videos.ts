@@ -27,6 +27,24 @@ export function getProductMedia(product: Product, videos: readonly ProductVideo[
   ];
 }
 
+/**
+ * Prévia automática (public/videos/<nome>.mp4 + <nome>.webp) que existe só para as fotos do catálogo
+ * original (/products/prod-<nome>.webp). Fotos enviadas pelo painel ficam em /media/products/... e não
+ * têm prévia: o produto aparece só com a foto até receber um vídeo próprio.
+ */
+export function previewVideoFor(product: Product): ProductVideo | null {
+  const match = /^\/products\/prod-([a-z0-9-]+)\.(?:webp|jpe?g|png|avif)$/i.exec(product.image);
+  if (!match) return null;
+  return {
+    id: `prev-${product.id}`,
+    productId: product.id,
+    src: `/videos/${match[1]}.mp4`,
+    poster: `/videos/${match[1]}.webp`,
+    source: "preview",
+    durationSec: 6,
+  };
+}
+
 export function formatDuration(sec: number): string {
   const s = Math.max(0, Math.round(sec));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;

@@ -1,4 +1,5 @@
-import { PRODUCTS, type Product } from "./products.ts";
+import { PRODUCTS } from "./products.ts";
+import { previewVideoFor } from "../lib/videos.ts";
 
 /**
  * "reel": vídeo real da loja (ex.: Reels do Instagram exportado).
@@ -14,18 +15,11 @@ export type { VideoSource, ProductVideo };
  */
 export const REELS: ProductVideo[] = [];
 
-function previewFor(p: Product): ProductVideo {
-  const name = p.image.replace(/^\/products\/prod-/, "").replace(/\.[a-z]+$/, "");
-  return {
-    id: `prev-${p.id}`,
-    productId: p.id,
-    src: `/videos/${name}.mp4`,
-    poster: `/videos/${name}.webp`,
-    source: "preview",
-    durationSec: 6,
-  };
-}
-
 const withReel = new Set(REELS.map((v) => v.productId));
 
-export const VIDEOS: ProductVideo[] = [...REELS, ...PRODUCTS.filter((p) => !withReel.has(p.id)).map(previewFor)];
+export const VIDEOS: ProductVideo[] = [
+  ...REELS,
+  ...PRODUCTS.filter((p) => !withReel.has(p.id))
+    .map(previewVideoFor)
+    .filter((video): video is ProductVideo => video !== null),
+];

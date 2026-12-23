@@ -20,6 +20,7 @@ import { CAMPAIGNS } from "../data/campaigns.ts";
 import { REELS } from "../data/videos.ts";
 import { STORE } from "../data/store.ts";
 import { OPENING_HOURS } from "./hours.ts";
+import { previewVideoFor } from "./videos.ts";
 import { isMercadoPagoCardConfigured, isMercadoPagoConfigured } from "./payments/config.ts";
 import { countsAsRevenue, type PaymentFlow, type PaymentStatus } from "./payments/status.ts";
 
@@ -192,17 +193,6 @@ function categoryImages(categories: Category[], products: Product[]): Record<str
 }
 
 export function buildVideos(products: Product[], reels: Reel[]): ProductVideo[] {
-  const previewFor = (product: Product): ProductVideo => {
-    const name = product.image.replace(/^\/products\/prod-/, "").replace(/\.[a-z]+$/, "");
-    return {
-      id: `prev-${product.id}`,
-      productId: product.id,
-      src: `/videos/${name}.mp4`,
-      poster: `/videos/${name}.webp`,
-      source: "preview",
-      durationSec: 6,
-    };
-  };
   const withReel = new Set(reels.map((reel) => reel.productId));
   return [
     ...reels.map(({ id, productId, src, poster, durationSec }) => ({
@@ -213,7 +203,10 @@ export function buildVideos(products: Product[], reels: Reel[]): ProductVideo[] 
       source: "reel" as const,
       durationSec,
     })),
-    ...products.filter((product) => !withReel.has(product.id)).map(previewFor),
+    ...products
+      .filter((product) => !withReel.has(product.id))
+      .map(previewVideoFor)
+      .filter((video): video is ProductVideo => video !== null),
   ];
 }
 
