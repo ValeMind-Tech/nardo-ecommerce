@@ -8,6 +8,7 @@ import { deleteProductAction, duplicateProductAction } from "@/app/admin/actions
 import { listCategories, listProducts } from "@/lib/db";
 import { formatBRL } from "@/lib/catalog";
 import { discountPct } from "@/lib/recommend";
+import { requireAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,7 @@ export default async function AdminProductsPage({
     copiado?: string;
   }>;
 }) {
+  await requireAdmin();
   const params = await searchParams;
   const q = (params.q ?? "").trim();
   const categoria = params.categoria ?? "";

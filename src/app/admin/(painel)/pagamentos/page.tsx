@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import {
   CheckCircle2,
   CreditCard,
@@ -89,6 +90,7 @@ export default async function AdminPaymentsPage({
 }: {
   searchParams: Promise<{ salvo?: string; teste?: string; conta?: string; msg?: string }>;
 }) {
+  await requireAdmin();
   const { salvo, teste, conta, msg } = await searchParams;
   const config = getMercadoPagoConfig();
   const configured = isMercadoPagoConfigured(config);

@@ -51,7 +51,10 @@ export function deliveryAddress(d: Delivery) {
     .filter(Boolean).join(", ");
 }
 
-export function DeliveryFields({ value, update }: Selection) {
+export function DeliveryFields({ value, update, addressPicker, useSavedAddress }: Selection & {
+  addressPicker?: ReactNode;
+  useSavedAddress?: boolean;
+}) {
   const { store, delivery } = useCatalog();
   const cities = delivery.cities.length ? delivery.cities : [store.city.replace(/\/.*$/, "")];
   const local = value.method === "delivery";
@@ -90,7 +93,8 @@ export function DeliveryFields({ value, update }: Selection) {
         </a>
       ) : (
         <>
-          <div className="delivery-fields">
+          {addressPicker}
+          {!useSavedAddress && <div className="delivery-fields">
             {local ? (
               <label className="delivery-city">Cidade
                 <select value={value.city} autoComplete="address-level2" onChange={e => update({ ...value, city: e.target.value })}>
@@ -103,7 +107,7 @@ export function DeliveryFields({ value, update }: Selection) {
             {input("number", "Número", "off")}
             {input("extra", "Complemento (opcional)", "address-line2", true)}
             {input("zip", local ? "CEP (opcional)" : "CEP", "postal-code", local)}
-          </div>
+          </div>}
           <p className="mt-3 text-sm text-mk-soft">A loja confirma o frete e o prazo pelo WhatsApp.</p>
         </>
       )}

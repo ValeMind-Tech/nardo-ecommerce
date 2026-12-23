@@ -2,6 +2,7 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { SettingsForm } from "@/components/admin/SettingsForm";
 import { SuccessBanner } from "@/components/admin/FormParts";
 import { readSettings } from "@/lib/db";
+import { requireAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,7 @@ export default async function AdminSettingsPage({
 }: {
   searchParams: Promise<{ salvo?: string }>;
 }) {
+  await requireAdmin();
   const { salvo } = await searchParams;
   return (
     <>

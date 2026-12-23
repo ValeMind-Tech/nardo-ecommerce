@@ -6,6 +6,7 @@ import { DeleteButton, SuccessBanner } from "@/components/admin/FormParts";
 import { deletePromoAction } from "@/app/admin/actions";
 import { listPromosWithStatus } from "@/lib/db";
 import { formatBRL } from "@/lib/catalog";
+import { requireAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export default async function AdminPromosPage({
 }: {
   searchParams: Promise<{ editar?: string; salvo?: string; excluido?: string; nova?: string }>;
 }) {
+  await requireAdmin();
   const { editar, salvo, excluido, nova } = await searchParams;
   const promos = listPromosWithStatus();
   const editing = editar ? promos.find(({ promo }) => promo.code === editar) : undefined;

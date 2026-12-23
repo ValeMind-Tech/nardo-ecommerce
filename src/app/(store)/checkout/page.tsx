@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -20,6 +20,8 @@ import {
   X,
 } from "lucide-react";
 import { DeliveryFields, deliveryAddress, useDelivery } from "@/components/layout/Delivery";
+import { callApi } from "@/components/account/api";
+import { useCustomer, type ClientCustomer } from "@/components/account/CustomerProvider";
 import { MinOrderCloser } from "@/components/cart/CartBoosters";
 import { useCart } from "@/components/cart/CartProvider";
 import { useCatalog } from "@/components/catalog/CatalogProvider";
@@ -28,6 +30,9 @@ import { Price } from "@/components/ui/Price";
 import { TesseraMeter } from "@/components/ui/TesseraMeter";
 import { withBasePath } from "@/lib/assets";
 import { formatBRL } from "@/lib/catalog";
+import type { CustomerAddress } from "@/lib/customer-addresses";
+import { addressLines, addressTitle, formatPhone } from "@/lib/customer-ui";
+import { normalizePhone } from "@/lib/phone";
 import { applyPromo, type PromoResult } from "@/lib/promo";
 import {
   buildOrderSummaryText,
@@ -136,16 +141,44 @@ function Panel({ title, children, className = "" }: { title: string; children: R
 }
 
 export default function CheckoutPage() {
+  const { customer } = useCustomer();
+  return <Checkout key={customer?.id ?? "guest"} customer={customer} />;
+}
+
+function Checkout({ customer }: { customer: ClientCustomer | null }) {
   const { items, subtotal, totalUnits, updateQuantity, removeItem, clearCart, hydrated } = useCart();
   const { recordOrder } = useShopper();
   const { store, promos, delivery: deliverySettings, payments } = useCatalog();
 
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
+  const [name, setName] = useState(customer?.name ?? "");
+  const [phone, setPhone] = useState(formatPhone(customer?.phone ?? ""));
+  const [editContact, setEditContact] = useState(false);
+  const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
+  const [addressChoice, setAddressChoice] = useState<string | null>(null);
+  const [email, setEmail] = useState(customer?.email ?? "");
   const [city, setCity] = useState("");
   const delivery = useDelivery();
   const fulfillment = delivery.value.method;
+  const customerId = customer?.id;
+  useEffect(() => {
+    if (!customerId) return;
+    let active = true;
+    void callApi<{ addresses: CustomerAddress[] }>("/api/cliente/enderecos", { method: "GET" }).then((result) => {
+      if (active && result.ok) setAddresses(result.data.addresses);
+    });
+    return () => { active = false; };
+  }, [customerId]);
+
+  const localCities = deliverySettings.cities.length ? deliverySettings.cities : [store.city.replace(/\/.*$/, "")];
+  const addressOptions = fulfillment === "retirada" ? [] : addresses.filter((address) =>
+    fulfillment === "envio" || (address.state === "SP" && localCities.some((city) =>
+      city.localeCompare(address.city, "pt-BR", { sensitivity: "base" }) === 0,
+    )),
+  );
+  const savedAddress = addressChoice === null && !delivery.value.street
+    ? addressOptions.find((address) => address.isDefault) ?? addressOptions[0]
+    : addressOptions.find((address) => address.id === addressChoice);
+  const showContactForm = !customer || editContact || !normalizePhone(phone);
   const [payMode, setPayMode] = useState<PayMode>(payments.online ? "online" : "whatsapp");
   const [onlineMethod, setOnlineMethod] = useState<OnlineMethod>("checkout_pro");
   const [payment, setPayment] = useState<PaymentPreference>("Pix");
@@ -172,12 +205,12 @@ export default function CheckoutPage() {
       setError("Adicione pelo menos um produto antes de enviar o pedido.");
       return;
     }
-    if (!name.trim()) {
+    if (name.trim().length < 2) {
       setError("Informe seu nome ou o nome da sua loja para identificarmos o pedido.");
       document.getElementById("customer-name")?.focus();
       return;
     }
-    if (phone.replace(/\D/g, "").length < 10) {
+    if (!normalizePhone(phone)) {
       setError("Informe um WhatsApp válido com DDD (ex.: 12 99999-9999) para retorno.");
       document.getElementById("customer-phone")?.focus();
       return;
@@ -197,78 +230,74 @@ export default function CheckoutPage() {
     if (!event.currentTarget.reportValidity()) return;
     setError("");
 
-    const customer = {
-      name,
-      phone,
-      email: email.trim(),
-      city: fulfillment === "retirada" ? city : delivery.value.city,
-      address: deliveryAddress(delivery.value),
+    const pickupCity = customer ? "" : city;
+    const shippingAddress = savedAddress ? addressLines(savedAddress).join(", ") : deliveryAddress(delivery.value);
+    const orderItems = items.map(({ productId, variant, quantity }) => ({ productId, variant, quantity }));
+    const orderPayload = {
+      items: orderItems,
+      customer: {
+        name,
+        phone,
+        ...(online ? { email: email.trim() } : {}),
+        city: fulfillment === "retirada" ? pickupCity : savedAddress ? "" : delivery.value.city,
+        address: savedAddress ? "" : shippingAddress,
+      },
+      ...(savedAddress ? { addressId: savedAddress.id } : {}),
+      ...(customer ? { requireCustomer: true } : {}),
+      fulfillment,
+      payment,
+      paymentMode: online ? ONLINE_METHOD_TO_MODE[availableMethod] : "whatsapp",
+      notes,
+      couponCode: coupon.status === "applied" ? coupon.promo.code : "",
     };
 
     if (!online) {
       const summary = buildOrderSummaryText(
-        store,
-        items,
-        { name, phone, city: fulfillment === "retirada" ? city : "", address: deliveryAddress(delivery.value), fulfillment, payment, notes },
+        store, items,
+        { name, phone, city: fulfillment === "retirada" ? pickupCity : "", address: shippingAddress, fulfillment, payment, notes },
         coupon.status === "applied" ? { code: coupon.promo.code, discount: coupon.discount } : undefined,
         deliverySettings,
       );
+      const whatsappUrl = buildWhatsAppUrl(summary, store);
+      if (customer) {
+        const whatsapp = window.open("about:blank", "_blank");
+        if (whatsapp) whatsapp.opener = null;
+        setSubmitting(true);
+        const result = await callApi("/api/orders", { body: orderPayload });
+        setSubmitting(false);
+        if (!result.ok) {
+          whatsapp?.close();
+          setError(result.error);
+          return;
+        }
+        if (whatsapp && !whatsapp.closed) whatsapp.location.replace(whatsappUrl);
+      } else {
+        void fetch("/api/orders", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(orderPayload),
+          keepalive: true,
+        }).catch(() => {
+          // A conversa pelo WhatsApp continua disponível para convidados.
+        });
+        window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+      }
       setSubmittedSummary(summary);
-      const orderPayload = {
-        items: items.map(({ productId, variant, quantity }) => ({ productId, variant, quantity })),
-        customer: { name, phone, city: customer.city, address: customer.address },
-        fulfillment,
-        payment,
-        paymentMode: "whatsapp",
-        notes,
-        couponCode: coupon.status === "applied" ? coupon.promo.code : "",
-      };
-      void fetch("/api/orders", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(orderPayload),
-        keepalive: true,
-      }).catch(() => {
-        // O pedido no WhatsApp continua mesmo se o registro falhar.
-      });
-      window.open(buildWhatsAppUrl(summary, store), "_blank", "noopener,noreferrer");
-      recordOrder(items.map(({ productId, variant, quantity }) => ({ productId, variant, quantity })));
+      recordOrder(orderItems);
       return;
     }
 
-    const method = availableMethod;
     setSubmitting(true);
-    try {
-      const orderPayload = {
-        items: items.map(({ productId, variant, quantity }) => ({ productId, variant, quantity })),
-        customer,
-        fulfillment,
-        payment: payment,
-        paymentMode: ONLINE_METHOD_TO_MODE[method],
-        notes,
-        couponCode: coupon.status === "applied" ? coupon.promo.code : "",
-      };
-      const response = await fetch("/api/orders", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(orderPayload),
-      });
-      const data = (await response.json().catch(() => null)) as
-        | { ok?: boolean; error?: string; redirectUrl?: string }
-        | null;
-      if (!response.ok || !data?.ok || !data.redirectUrl) {
-        setError(data?.error || "Não foi possível iniciar o pagamento. Tente novamente.");
-        setSubmitting(false);
-        return;
-      }
-      setRedirecting(data.redirectUrl);
-      clearCart();
-      recordOrder(items.map(({ productId, variant, quantity }) => ({ productId, variant, quantity })));
-      window.location.assign(data.redirectUrl);
-    } catch {
-      setError("Não foi possível conectar ao servidor. Verifique sua internet e tente novamente.");
+    const result = await callApi<{ redirectUrl?: string }>("/api/orders", { body: orderPayload });
+    if (!result.ok || !result.data.redirectUrl) {
+      setError(result.ok ? "Não foi possível iniciar o pagamento. Tente novamente." : result.error);
       setSubmitting(false);
+      return;
     }
+    setRedirecting(result.data.redirectUrl);
+    clearCart();
+    recordOrder(orderItems);
+    window.location.assign(result.data.redirectUrl);
   }
 
   async function handleCopy() {
@@ -410,15 +439,17 @@ export default function CheckoutPage() {
         <div className="space-y-3">
           <form id="checkout-form" onSubmit={handleSubmit} noValidate className="space-y-3">
             <Panel title="Seus dados">
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              {showContactForm ? <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <label htmlFor="customer-name" className={LABEL}>
                     Nome ou nome da loja <span className="font-normal text-mk-soft">(obrigatório)</span>
                   </label>
                   <input
                     id="customer-name"
+                    name="name"
                     type="text"
                     required
+                    maxLength={120}
                     autoComplete="name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -432,8 +463,10 @@ export default function CheckoutPage() {
                   </label>
                   <input
                     id="customer-phone"
+                    name="phone"
                     type="tel"
                     required
+                    maxLength={30}
                     autoComplete="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
@@ -441,27 +474,61 @@ export default function CheckoutPage() {
                     className={FIELD}
                   />
                 </div>
-                {fulfillment === "retirada" && (
-                  <div>
-                    <label htmlFor="customer-city" className={LABEL}>
-                      Cidade e bairro
-                    </label>
-                    <input
-                      id="customer-city"
-                      type="text"
-                      autoComplete="address-level2"
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      placeholder="Ex.: Aparecida, Centro"
-                      className={FIELD}
-                    />
-                  </div>
-                )}
-              </div>
+                {!customer && fulfillment === "retirada" && <div>
+                  <label htmlFor="customer-city" className={LABEL}>
+                    Cidade e bairro
+                  </label>
+                  <input
+                    id="customer-city"
+                    name="city"
+                    type="text"
+                    maxLength={120}
+                    autoComplete="address-level2"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="Ex.: Aparecida, Centro"
+                    className={FIELD}
+                  />
+                </div>}
+                {customer && editContact && name.trim().length >= 2 && normalizePhone(phone) ? (
+                  <button type="button" onClick={() => setEditContact(false)} className="min-h-11 justify-self-start text-sm font-semibold text-cobalt-700 underline">
+                    Concluir edição
+                  </button>
+                ) : null}
+              </div> : (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4">
+                  <p className="break-words text-sm text-mk-ink"><strong>{name}</strong><br />{formatPhone(phone)}</p>
+                  <button type="button" onClick={() => setEditContact(true)} className="min-h-11 text-sm font-semibold text-cobalt-700 underline">
+                    Alterar dados do pedido
+                  </button>
+                </div>
+              )}
             </Panel>
 
             <Panel title="Forma de entrega">
-              <DeliveryFields {...delivery} />
+              <DeliveryFields
+                {...delivery}
+                useSavedAddress={Boolean(savedAddress)}
+                addressPicker={customer ? (
+                  <div className="mt-3 space-y-2">
+                    {addressOptions.length ? (
+                      <>
+                        <label htmlFor="checkout-saved-address" className={LABEL}>Endereço de entrega</label>
+                        <select id="checkout-saved-address" className={FIELD} value={savedAddress?.id ?? ""} onChange={(event) => setAddressChoice(event.target.value)}>
+                          {addressOptions.map((address) => (
+                            <option key={address.id} value={address.id}>{addressTitle(address)}{address.isDefault ? " (padrão)" : ""}</option>
+                          ))}
+                          <option value="">Digitar outro endereço</option>
+                        </select>
+                        {savedAddress ? <p className="text-sm text-mk-soft">{addressLines(savedAddress).join(" · ")}</p> : null}
+                      </>
+                    ) : null}
+                    <Link href="/conta/enderecos" className="inline-flex min-h-11 items-center text-sm font-semibold text-cobalt-700 underline">
+                      Gerenciar endereços salvos
+                    </Link>
+                  </div>
+                ) : null}
+              />
             </Panel>
 
             <Panel title="Pagamento">
@@ -571,6 +638,7 @@ export default function CheckoutPage() {
                     </label>
                     <input
                       id="customer-email"
+                      name="email"
                       type="email"
                       required
                       autoComplete="email"
@@ -770,10 +838,11 @@ export default function CheckoutPage() {
               <button
                 type="submit"
                 form="checkout-form"
+                disabled={submitting}
                 className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-[4px] bg-whatsapp px-4 text-[15px] font-semibold text-white transition-colors hover:bg-whatsapp-dark active:bg-whatsapp-dark"
               >
                 <MessageCircle className="h-5 w-5" aria-hidden="true" />
-                Enviar pedido no WhatsApp
+                {submitting ? "Registrando pedido…" : "Enviar pedido no WhatsApp"}
               </button>
               <p className="mt-2 text-center text-[12px] text-mk-soft">Pix, cartão ou dinheiro, combinado com a loja.</p>
             </>

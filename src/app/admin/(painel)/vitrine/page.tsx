@@ -6,6 +6,7 @@ import { ProductOrderList } from "@/components/admin/ProductOrderList";
 import { SuccessBanner } from "@/components/admin/FormParts";
 import { listProducts, readStorefront } from "@/lib/db";
 import { formatBRL } from "@/lib/catalog";
+import { requireAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,7 @@ export default async function AdminStorefrontPage({
 }: {
   searchParams: Promise<{ salvo?: string; ordem?: string }>;
 }) {
+  await requireAdmin();
   const { salvo, ordem } = await searchParams;
   const products = listProducts();
   const { dealProductId } = readStorefront();
