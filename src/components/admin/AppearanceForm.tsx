@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useAdminForm } from "@/components/admin/useAdminForm";
 import Link from "next/link";
 import { Check, ExternalLink, Palette } from "lucide-react";
-import { appearanceAction, type ActionState } from "@/app/admin/actions";
+import { appearanceAction } from "@/app/admin/actions";
 import { FormMessage, SubmitButton, hintClass, inputClass, labelClass, keepTypedValues } from "@/components/admin/FormParts";
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -26,7 +27,7 @@ const PRESETS = [
 const CARD = "flex cursor-pointer items-start gap-3 rounded-[12px] border p-3 transition-colors";
 
 export function AppearanceForm({ background }: { background?: string }) {
-  const [state, action] = useActionState<ActionState, FormData>(appearanceAction, null);
+  const [state, action] = useAdminForm(appearanceAction);
   const [mode, setMode] = useState<"default" | "custom">(background ? "custom" : "default");
   const [color, setColor] = useState(background ?? "#edf3ff");
   const [hexInput, setHexInput] = useState(background ?? "#edf3ff");

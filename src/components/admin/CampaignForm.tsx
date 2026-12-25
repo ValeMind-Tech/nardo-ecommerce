@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useAdminForm } from "@/components/admin/useAdminForm";
 import Link from "next/link";
-import { campaignAction, type ActionState } from "@/app/admin/actions";
+import { campaignAction } from "@/app/admin/actions";
 import { FormMessage, SubmitButton, areaClass, hintClass, inputClass, labelClass, keepTypedValues } from "@/components/admin/FormParts";
 import { ImageField } from "@/components/admin/ImageField";
 import type { Campaign, Product } from "@/lib/catalog-types";
@@ -18,12 +18,11 @@ export function CampaignForm({
   active?: boolean;
   sortOrder?: number;
 }) {
-  const [state, action] = useActionState<ActionState, FormData>(campaignAction, null);
+  const [state, action] = useAdminForm(campaignAction);
 
   return (
     <form action={action} ref={keepTypedValues} className="mt-4 grid gap-4 sm:grid-cols-2">
       {campaign ? <input type="hidden" name="id" value={campaign.id} /> : null}
-      <input type="hidden" name="currentPhoto" value={campaign?.photo ?? ""} />
       <div className="sm:col-span-2">
         <ImageField
           name="photoFile"

@@ -1,14 +1,15 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useAdminForm } from "@/components/admin/useAdminForm";
 import { Sparkles } from "lucide-react";
-import { storefrontAction, type ActionState } from "@/app/admin/actions";
+import { storefrontAction } from "@/app/admin/actions";
 import { FormMessage, SubmitButton, hintClass, labelClass, inputClass, keepTypedValues } from "@/components/admin/FormParts";
 import type { Product } from "@/lib/catalog-types";
 import { formatBRL } from "@/lib/catalog";
 
 export function StorefrontForm({ products, dealProductId }: { products: Product[]; dealProductId?: string }) {
-  const [state, action] = useActionState<ActionState, FormData>(storefrontAction, null);
+  const [state, action] = useAdminForm(storefrontAction);
   const [mode, setMode] = useState<"auto" | "fixa">(dealProductId ? "fixa" : "auto");
   const [selected, setSelected] = useState(dealProductId ?? "");
   const preview = products.find((product) => product.id === selected && product.inStock);
@@ -82,11 +83,11 @@ export function StorefrontForm({ products, dealProductId }: { products: Product[
             {products.map((product) => (
               <option key={product.id} value={product.id}>
                 {product.name}
-                {product.inStock ? "" : " (sob consulta)"}
+                {product.inStock ? "" : " (sem estoque)"}
               </option>
             ))}
           </select>
-          <p className={hintClass}>Produtos sob consulta continuam fora da vitrine até voltarem ao estoque.</p>
+          <p className={hintClass}>Um produto sem estoque não aparece como oferta até voltar ao estoque.</p>
         </div>
       ) : (
         <input type="hidden" name="dealProductId" value="" />

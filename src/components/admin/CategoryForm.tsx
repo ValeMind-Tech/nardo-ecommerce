@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useAdminForm } from "@/components/admin/useAdminForm";
 import Link from "next/link";
-import { categoryAction, type ActionState } from "@/app/admin/actions";
+import { categoryAction } from "@/app/admin/actions";
 import { FormMessage, SubmitButton, areaClass, hintClass, inputClass, labelClass, keepTypedValues } from "@/components/admin/FormParts";
 import type { Category, CategoryIconKey } from "@/lib/catalog-types";
 
@@ -26,7 +26,7 @@ export function CategoryForm({
   categories: Category[];
   defaultParentSlug?: string;
 }) {
-  const [state, action] = useActionState<ActionState, FormData>(categoryAction, null);
+  const [state, action] = useAdminForm(categoryAction);
   const parents = categories.filter((item) => !item.parentSlug && item.slug !== category?.slug);
   const hasChildren = category ? categories.some((item) => item.parentSlug === category.slug) : false;
   const defaultParent = category?.parentSlug ?? defaultParentSlug ?? "";

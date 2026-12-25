@@ -5,6 +5,6 @@
 export function parseBrNumber(input: string): number | undefined {
   const raw = input.replace(/R\$/i, "").replace(/\s/g, "");
   if (!raw) return undefined;
-  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(raw)) return Number(raw.replace(/\./g, "").replace(",", "."));
+  if (/^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(raw)) return Number(raw.replace(/\./g, "").replace(",", "."));
   return /^\d+([.,]\d+)?$/.test(raw) ? Number(raw.replace(",", ".")) : Number.NaN;
 }

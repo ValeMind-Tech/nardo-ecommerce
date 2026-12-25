@@ -19,7 +19,7 @@ export function reconcileCart(stored: readonly CartItem[], products: readonly Pr
       continue;
     }
     const { slug, sku, name, price, image } = product;
-    items.push({ ...line, slug, sku, name, price, image });
+    items.push({ ...line, quantity: Math.min(MAX_ITEM_QTY, line.quantity), slug, sku, name, price, image });
   }
   return { items, unavailable };
 }

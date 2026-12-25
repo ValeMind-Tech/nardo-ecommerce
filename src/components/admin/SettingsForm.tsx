@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
-import { settingsAction, type ActionState } from "@/app/admin/actions";
+import { useAdminForm } from "@/components/admin/useAdminForm";
+import { settingsAction } from "@/app/admin/actions";
 import { FormMessage, SubmitButton, areaClass, hintClass, inputClass, labelClass, keepTypedValues } from "@/components/admin/FormParts";
 import type { Settings } from "@/lib/db";
 
@@ -36,7 +36,7 @@ function Field({
 }
 
 export function SettingsForm({ settings }: { settings: Settings }) {
-  const [state, action] = useActionState<ActionState, FormData>(settingsAction, null);
+  const [state, action] = useAdminForm(settingsAction);
   const { store, hours, delivery } = settings;
 
   return (

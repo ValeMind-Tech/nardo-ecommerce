@@ -19,44 +19,8 @@ git archive --format=tar.gz -o "$TAR_PATH" HEAD
 
 scp "$TAR_PATH" "$HOST:$DIR/"
 rm -f "$TAR_PATH"
-scp deploy/vps/Caddyfile deploy/vps/docker-compose.yml deploy/vps/backup.sh "$HOST:$DIR/"
+ssh "$HOST" "mkdir -p $DIR/new"
+scp deploy/vps/Caddyfile deploy/vps/docker-compose.yml deploy/vps/backup.sh deploy/vps/release.sh "$HOST:$DIR/new/"
 
-ssh "$HOST" "set -e; cd $DIR
-  if [ ! -f .env ]; then echo 'Falta $DIR/.env com ADMIN_PASSWORD e ADMIN_SECRET' >&2; exit 1; fi
-  mkdir -p data data/uploads
-  chown -R 1000:1000 data
-  rm -rf app.new; mkdir app.new
-  tar -xzf nardo-src-$SHA.tgz -C app.new
-  rm nardo-src-$SHA.tgz
-  rm -rf app.old
-  if [ -d app ]; then mv app app.old; fi
-  mv app.new app
-  # Guarda uma cópia dos dados e a imagem atual antes de trocar de versão.
-  sh backup.sh
-  PREV=\$(docker inspect -f '{{.Image}}' nardo-ecommerce-app 2>/dev/null || true)
-  # A loja antiga continua no ar durante a montagem; se a montagem falhar, nada muda.
-  docker compose -p nardo-ecommerce build nardo-app
-  docker tag nardo-ecommerce-app:latest nardo-ecommerce-app:$SHA
-  docker compose -p nardo-ecommerce up -d --remove-orphans
-  # Recarrega o Caddyfile (montado como arquivo) e o upstream do proxy a cada publicacao.
-  docker compose -p nardo-ecommerce restart nardo-web
-
-  ok=''
-  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-    if docker exec nardo-ecommerce-web wget -q -O /dev/null http://127.0.0.1/catalogo; then ok=1; break; fi
-    sleep 2
-  done
-  if [ -z \"\$ok\" ]; then
-    echo 'A versao nova nao respondeu.' >&2
-    docker logs --tail 40 nardo-ecommerce-app >&2
-    if [ -n \"\$PREV\" ]; then
-      echo 'Voltando para a versao anterior.' >&2
-      docker tag \$PREV nardo-ecommerce-app:latest
-      docker compose -p nardo-ecommerce up -d nardo-app
-      docker compose -p nardo-ecommerce restart nardo-web
-    fi
-    exit 1
-  fi
-  docker image prune -f >/dev/null 2>&1 || true
-"
+ssh "$HOST" "sh $DIR/new/release.sh $SHA"
 echo "publicado $SHA"

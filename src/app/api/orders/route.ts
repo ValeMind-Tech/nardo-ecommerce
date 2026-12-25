@@ -8,6 +8,7 @@ import { customerCookieName } from "@/lib/customer-http";
 import { normalizePhone } from "@/lib/phone";
 import {
   deleteOrder,
+  findRecentOrders,
   insertOrder,
   listProducts,
   listPromos,
@@ -37,6 +38,7 @@ const MAX_ORDERS_PER_IP = 60;
 const IP_WINDOW_MS = 10 * 60 * 1000;
 const MAX_ORDERS_PER_PHONE = 6;
 const PHONE_WINDOW_MS = 30 * 60 * 1000;
+const REPEAT_WINDOW_MS = 10 * 60 * 1000;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -47,6 +49,8 @@ const payloadSchema = z.object({
         productId: z.string().min(1).max(64),
         variant: z.string().max(80).optional().default("Padrão"),
         quantity: z.number().int().min(1).max(999),
+        /** Preço que o cliente está vendo, para conferir com o da loja. */
+        price: z.number().optional(),
       }),
     )
     .min(1)
@@ -60,7 +64,7 @@ const payloadSchema = z.object({
       .refine((value) => normalizePhone(value) !== null, "Informe o WhatsApp com DDD (10 ou 11 números)."),
     email: z.string().trim().max(160).optional().default(""),
     city: z.string().trim().max(120).optional().default(""),
-    address: z.string().trim().max(240).optional().default(""),
+    address: z.string().trim().max(700).optional().default(""),
   }),
   fulfillment: z.enum(["retirada", "delivery", "envio"]),
   /** Forma preferida no pedido pelo WhatsApp; ignorada nos modos de pagamento online. */
@@ -76,11 +80,24 @@ const payloadSchema = z.object({
   expectedTotal: z.number().optional(),
 });
 
+const cents = (value: number) => Math.round(value * 100);
+const PRICE_CHANGED = "O preço ou o cupom mudou. Confira o total atualizado e envie de novo.";
+
 const FLOW_LABEL: Record<PaymentFlow, string> = {
   checkout_pro: "Mercado Pago",
   pix: "Pix (online)",
   card: "Cartão (online)",
 };
+
+/** Mesmo cliente, mesma entrega e mesmos itens. */
+function sameOrder(a: Order, b: Order): boolean {
+  const key = ({ customerName, city, address, fulfillment, payment, notes, couponCode, total, items }: Order) =>
+    JSON.stringify([
+      customerName, city, address, fulfillment, payment, notes, couponCode ?? "", cents(total),
+      items.map((item) => `${item.productId}|${item.variant}|${item.quantity}|${cents(item.unitPrice)}`).sort(),
+    ]);
+  return key(a) === key(b);
+}
 
 function genericOnlineError(mode: "mercadopago" | "pix" | "card"): string {
   if (mode === "pix") return "Não foi possível gerar o Pix agora. Tente novamente ou escolha outra forma de pagamento.";
@@ -159,6 +176,7 @@ export async function POST(request: NextRequest) {
     if (!product?.inStock || !variants.includes(line.variant)) {
       return changed("Um item do carrinho saiu da loja ou ficou sem estoque. Confira o pedido atualizado e envie de novo.");
     }
+    if (line.price !== undefined && cents(line.price) !== cents(product.price)) return changed(PRICE_CHANGED);
     const variant = line.variant;
     const key = `${product.id}:${variant}`;
     const current = merged.get(key);
@@ -206,8 +224,8 @@ export async function POST(request: NextRequest) {
   const coupon = applyPromo(parsed.data.couponCode, subtotal, listPromos(true));
   const discount = coupon.status === "applied" ? coupon.discount : 0;
   const total = Math.round((subtotal - discount) * 100) / 100;
-  if (parsed.data.expectedTotal !== undefined && Math.abs(parsed.data.expectedTotal - total) >= 0.01) {
-    return changed("O preço ou o cupom mudou. Confira o total atualizado e envie de novo.");
+  if (parsed.data.expectedTotal !== undefined && cents(parsed.data.expectedTotal) !== cents(total)) {
+    return changed(PRICE_CHANGED);
   }
   if (online && total <= 0) {
     return NextResponse.json(
@@ -250,6 +268,14 @@ export async function POST(request: NextRequest) {
         }
       : {}),
   };
+
+  // Resposta perdida ou página recarregada: o cliente envia de novo o mesmo pedido e ele não pode entrar duas vezes.
+  if (!online) {
+    const repeated = findRecentOrders(order.customerPhone, new Date(Date.now() - REPEAT_WINDOW_MS).toISOString()).find(
+      (previous) => previous.status === "novo" && !previous.paymentFlow && sameOrder(previous, order),
+    );
+    if (repeated) return NextResponse.json({ ok: true, id: repeated.id });
+  }
 
   try {
     insertOrder(order, customerId);

@@ -201,7 +201,7 @@ export function ProductOrderList({
                 <p className="text-[12px] text-mk-soft">
                   {formatBRL(product.price)}
                   {discountPct(product) > 0 ? ` · ${discountPct(product)}% off` : ""}
-                  {product.inStock ? "" : " · sob consulta"}
+                  {product.inStock ? "" : " · sem estoque"}
                 </p>
               </div>
               <div className="flex shrink-0 items-center">

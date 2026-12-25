@@ -122,6 +122,6 @@ export async function requireAdmin(): Promise<AdminUser> {
 
 export async function requireAdminAction(): Promise<AdminUser> {
   const user = await currentAdmin();
-  if (!user) redirect("/admin/login");
+  if (!user) throw new Error("Sessão expirada. Entre novamente no painel.");
   return user;
 }

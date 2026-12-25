@@ -202,6 +202,12 @@ function Checkout({ customer }: { customer: ClientCustomer | null }) {
   const availableMethod: OnlineMethod =
     onlineMethod === "card" && !payments.card ? "checkout_pro" : onlineMethod === "pix" && !payments.pix ? "checkout_pro" : onlineMethod;
 
+  // O aviso com o botão do WhatsApp fica no topo; no celular o cliente está lá embaixo, no botão de enviar.
+  const sentPanel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (submittedSummary) sentPanel.current?.scrollIntoView({ block: "center" });
+  }, [submittedSummary, unregistered]);
+
   /** Mesmo pedido enviado de novo só reabre o WhatsApp, sem registrar outra vez no painel. */
   const lastSent = useRef<{ key: string; url: string } | null>(null);
 
@@ -240,8 +246,9 @@ function Checkout({ customer }: { customer: ClientCustomer | null }) {
     const pickupCity = customer ? "" : city;
     const shippingAddress = savedAddress ? addressLines(savedAddress).join(", ") : deliveryAddress(delivery.value);
     const orderItems = items.map(({ productId, variant, quantity }) => ({ productId, variant, quantity }));
+    const pricedItems = items.map(({ productId, variant, quantity, price }) => ({ productId, variant, quantity, price }));
     const orderPayload = {
-      items: orderItems,
+      items: pricedItems,
       customer: {
         name,
         phone,
@@ -277,7 +284,7 @@ function Checkout({ customer }: { customer: ClientCustomer | null }) {
       const whatsapp = window.open("about:blank", "_blank");
       if (whatsapp) whatsapp.opener = null;
       setSubmitting(true);
-      const result = await callApi("/api/orders", { body: orderPayload });
+      const result = await callApi("/api/orders", { body: orderPayload, timeoutMs: 10_000 });
       setSubmitting(false);
       // Sem conexão com a loja, a venda não pode parar: o WhatsApp abre e a tela avisa que faltou o registro.
       const offline = !result.ok && (result.status === 0 || result.status === 429 || result.status >= 500);
@@ -398,7 +405,7 @@ function Checkout({ customer }: { customer: ClientCustomer | null }) {
       </div>
 
       {submittedSummary ? (
-        <section className={`${PANEL} mt-4 border-t-4 border-mk-deal p-4 sm:p-6`} aria-live="polite">
+        <section ref={sentPanel} className={`${PANEL} mt-4 border-t-4 border-mk-deal p-4 sm:p-6`} aria-live="polite">
           <div className="flex items-start gap-3">
             <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-mk-deal" aria-hidden="true" />
             <div>
@@ -408,7 +415,7 @@ function Checkout({ customer }: { customer: ClientCustomer | null }) {
               </p>
               {unregistered ? (
                 <p role="alert" className="mt-2 text-[14px] font-semibold text-brick-600">
-                  O pedido não ficou registrado no site. Confirme que a mensagem foi enviada no WhatsApp: é por ela que a loja vai te atender.
+                  Não conseguimos confirmar o registro do pedido no site. Confira se a mensagem foi enviada no WhatsApp: é por ela que a loja vai te atender.
                 </p>
               ) : null}
             </div>

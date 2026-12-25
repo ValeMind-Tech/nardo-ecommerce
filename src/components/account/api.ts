@@ -20,7 +20,7 @@ export type ApiSuccess<T> = { ok: true; status: number; data: T };
  */
 export async function callApi<T = Record<string, unknown>>(
   path: string,
-  options: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown } = {},
+  options: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown; /** Desiste e devolve falha de rede depois desse tempo. */ timeoutMs?: number } = {},
 ): Promise<ApiSuccess<T> | ApiFailure> {
   const method = options.method ?? "POST";
   let response: Response;
@@ -29,6 +29,7 @@ export async function callApi<T = Record<string, unknown>>(
       method,
       credentials: "same-origin",
       cache: "no-store",
+      signal: options.timeoutMs ? AbortSignal.timeout(options.timeoutMs) : undefined,
       headers: method === "GET" ? { accept: "application/json" } : { "content-type": "application/json", accept: "application/json" },
       body: method === "GET" ? undefined : JSON.stringify(options.body ?? {}),
     });

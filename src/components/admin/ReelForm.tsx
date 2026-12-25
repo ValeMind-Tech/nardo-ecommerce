@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useAdminForm } from "@/components/admin/useAdminForm";
 import { useFormStatus } from "react-dom";
 import Link from "next/link";
 import {
@@ -16,7 +17,7 @@ import {
   Video,
   X,
 } from "lucide-react";
-import { reelAction, type ActionState } from "@/app/admin/actions";
+import { reelAction } from "@/app/admin/actions";
 import { FormMessage, hintClass, keepTypedValues } from "@/components/admin/FormParts";
 import type { Product } from "@/lib/catalog-types";
 import type { Reel } from "@/lib/db";
@@ -110,7 +111,7 @@ export function ReelForm({
   /** Ids de produtos que já têm ao menos um vídeo publicado. */
   withVideo?: string[];
 }) {
-  const [state, action, saving] = useActionState<ActionState, FormData>(reelAction, null);
+  const [state, action, saving] = useAdminForm(reelAction);
   const [step, setStep] = useState<Step>(1);
   const [stepError, setStepError] = useState<string | null>(null);
   const [productId, setProductId] = useState(reel?.productId ?? "");

@@ -76,7 +76,7 @@ export function ReorderLast() {
     () =>
       (orders[0]?.lines ?? []).flatMap((l) => {
         const product = productById(l.productId);
-        return product?.inStock ? [{ product, variant: l.variant, quantity: l.quantity }] : [];
+        return product?.inStock && (product.variants.length ? product.variants : ["Padrão"]).includes(l.variant) ? [{ product, variant: l.variant, quantity: l.quantity }] : [];
       }),
     [orders, productById],
   );

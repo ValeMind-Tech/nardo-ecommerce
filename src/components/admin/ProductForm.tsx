@@ -1,20 +1,20 @@
 "use client";
 
-import { useActionState } from "react";
+import { useAdminForm } from "@/components/admin/useAdminForm";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { productAction, type ActionState } from "@/app/admin/actions";
+import { productAction } from "@/app/admin/actions";
 import { FormMessage, SubmitButton, areaClass, hintClass, inputClass, labelClass, keepTypedValues } from "@/components/admin/FormParts";
 import { ImageField } from "@/components/admin/ImageField";
 import type { Category, Product } from "@/lib/catalog-types";
 
 export function ProductForm({ product, categories }: { product?: Product; categories: Category[] }) {
-  const [state, action] = useActionState<ActionState, FormData>(productAction, null);
+  const [state, action] = useAdminForm(productAction);
 
   return (
     <form action={action} ref={keepTypedValues} className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+      {product ? <input type="hidden" name="opened" value={JSON.stringify(product)} /> : null}
       <input type="hidden" name="id" value={product?.id ?? ""} />
-      <input type="hidden" name="currentImage" value={product?.image ?? ""} />
 
       <div className="flex flex-col gap-5">
         <section className="rounded-[18px] border border-mk-line bg-white p-5 shadow-[0_1px_2px_rgb(16_38_82/0.04)]">

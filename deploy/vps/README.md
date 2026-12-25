@@ -24,7 +24,7 @@ O deploy envia o código, monta a imagem na VPS e reinicia o app. Banco e arquiv
 
    ```sh
    cd /opt/nardo-ecommerce && sh backup.sh
-   python3 -c "import sqlite3; c=sqlite3.connect('data/store.db'); c.execute('PRAGMA foreign_keys=ON'); c.execute('DELETE FROM admin_users'); c.commit()"
+   docker exec nardo-ecommerce-app node -e "require('better-sqlite3')('/data/store.db').exec('DELETE FROM admin_users')"
    ```
 
 2. Crie a pasta de dados:
@@ -106,8 +106,8 @@ Observações:
 ## Rotina
 
 - Para publicar mudanças: `sh deploy/vps/deploy.sh` (o script usa o commit atual).
-- Backup do banco e das fotos: `sh /opt/nardo-ecommerce/backup.sh`, todo dia às 3h pelo cron e antes de cada deploy.
-  Guarda 14 dias em `/opt/nardo-ecommerce/backups`. Não copie `store.db` direto: parte dos dados fica no arquivo `-wal`.
+- Backup do banco e das fotos: `sh /opt/nardo-ecommerce/backup.sh`, todo dia às 3h (o deploy instala
+  `/etc/cron.d/nardo-backup`) e antes de cada deploy. Guarda as 14 cópias mais recentes em `/opt/nardo-ecommerce/backups`. Não copie `store.db` direto: parte dos dados fica no arquivo `-wal`.
   Esse backup fica na mesma VPS; mantenha também uma cópia fora dela.
 - Para restaurar:
 
@@ -118,6 +118,7 @@ Observações:
   tar -xzf backups/ARQUIVO.tgz -C data
   chown -R 1000:1000 data
   docker start nardo-ecommerce-app
+  docker restart nardo-ecommerce-web   # sem isto as fotos continuam vindo da pasta antiga
   ```
 - Para voltar uma versão: marque a imagem antiga como `latest` e suba só o app:
   `docker tag nardo-ecommerce-app:<sha> nardo-ecommerce-app:latest && docker compose -p nardo-ecommerce up -d nardo-app`.

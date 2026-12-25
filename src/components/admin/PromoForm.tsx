@@ -1,13 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useAdminForm } from "@/components/admin/useAdminForm";
 import Link from "next/link";
-import { promoAction, type ActionState } from "@/app/admin/actions";
+import { promoAction } from "@/app/admin/actions";
 import { FormMessage, SubmitButton, hintClass, inputClass, labelClass, keepTypedValues } from "@/components/admin/FormParts";
 import type { Promo } from "@/lib/catalog-types";
 
 export function PromoForm({ promo, active = true }: { promo?: Promo; active?: boolean }) {
-  const [state, action] = useActionState<ActionState, FormData>(promoAction, null);
+  const [state, action] = useAdminForm(promoAction);
 
   return (
     <form action={action} ref={keepTypedValues} className="mt-4 grid gap-4 sm:grid-cols-2">

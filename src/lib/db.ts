@@ -1200,6 +1200,14 @@ export function listOrders(limit = 200): Order[] {
   return rows.map((row) => toOrder(row, byOrder.get(row.id) ?? []));
 }
 
+/** Pedidos de um telefone a partir de uma data, para reconhecer o mesmo pedido enviado de novo. */
+export function findRecentOrders(phone: string, since: string): Order[] {
+  const rows = getDb()
+    .prepare("SELECT id FROM orders WHERE created_at >= ? AND customer_phone = ?")
+    .all(since, phone) as Array<{ id: string }>;
+  return rows.flatMap(({ id }) => findOrderById(id) ?? []);
+}
+
 export function findOrderById(id: string): Order | undefined {
   const db = getDb();
   const row = db.prepare("SELECT * FROM orders WHERE id = ?").get(id) as OrderRow | undefined;

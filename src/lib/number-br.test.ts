@@ -12,6 +12,7 @@ test("lê preços como o lojista digita", () => {
     ["12.5", 12.5],
     ["1500", 1500],
     ["0,5", 0.5],
+    ["0.500", 0.5],
   ];
   for (const [input, expected] of cases) assert.equal(parseBrNumber(input), expected, input);
 });

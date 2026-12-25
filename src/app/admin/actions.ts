@@ -204,6 +204,10 @@ export async function productAction(_prev: ActionState, form: FormData): Promise
     const id = text(form, "id");
     const existing = id ? findProductById(id) : undefined;
     if (id && !existing) return { error: "Produto não encontrado. Atualize a página e tente de novo." };
+    // Uma aba antiga não pode desfazer preço, estoque ou foto alterados depois que ela foi aberta.
+    if (existing && text(form, "opened") !== JSON.stringify(existing)) {
+      return { error: "Este produto foi alterado em outra aba. Abra o produto de novo para ver a versão atual antes de salvar." };
+    }
     const parsed = productFields.safeParse({
       id: id || undefined,
       name: text(form, "name"),
