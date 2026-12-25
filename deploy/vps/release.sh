@@ -32,13 +32,17 @@ start() {
 }
 
 PREV=$(docker inspect -f '{{.Image}}' nardo-ecommerce-app 2>/dev/null || true)
+# Primeira instalação: ainda não existe configuração anterior para guardar.
+[ -f Caddyfile ] || cp new/Caddyfile Caddyfile
+[ -f docker-compose.yml ] || cp new/docker-compose.yml docker-compose.yml
 cp Caddyfile Caddyfile.prev
 cp docker-compose.yml docker-compose.prev.yml
-cp new/Caddyfile Caddyfile
-cp new/docker-compose.yml docker-compose.yml
-docker tag "$P-app:$SHA" "$P-app:latest"
 
-if ! start; then
+swap() {
+  cp new/Caddyfile Caddyfile && cp new/docker-compose.yml docker-compose.yml && docker tag "$P-app:$SHA" "$P-app:latest"
+}
+
+if ! { swap && start; }; then
   echo "A versão nova não respondeu. Voltando para a anterior." >&2
   docker logs --tail 40 nardo-ecommerce-app >&2 || true
   docker logs --tail 20 nardo-ecommerce-web >&2 || true

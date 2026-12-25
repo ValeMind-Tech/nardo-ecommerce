@@ -313,7 +313,7 @@ function ProductDetails({ product, categoryName }: { product: Product; categoryN
     ["Unidade de venda", product.unitLabel.charAt(0).toUpperCase() + product.unitLabel.slice(1)],
     ["Compra sugerida", `A partir de ${product.minSuggestedQty ?? 1} un.`],
     ["Opções", product.variants.join(", ")],
-    ["Estoque", product.inStock ? "Disponível na loja" : "Sob consulta"],
+    ["Estoque", product.inStock ? "Disponível na loja" : "Sem estoque no momento"],
     ["Retirada", `Na loja em ${store.city}, todos os dias`],
     ["Entrega", `Delivery em ${delivery.cities.join(" e ")}`],
   ];

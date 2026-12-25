@@ -197,6 +197,9 @@ const productFields = z.object({
   variants: z.array(z.string().max(80, "Cada opção de compra pode ter até 80 letras.")).min(1, "Inclua ao menos uma opção de compra."),
 });
 
+const PRODUCT_CHANGED =
+  "Este produto foi alterado em outra aba. Abra o produto de novo para ver a versão atual antes de salvar.";
+
 export async function productAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   await requireAdminAction();
   let saved = "";
@@ -206,7 +209,7 @@ export async function productAction(_prev: ActionState, form: FormData): Promise
     if (id && !existing) return { error: "Produto não encontrado. Atualize a página e tente de novo." };
     // Uma aba antiga não pode desfazer preço, estoque ou foto alterados depois que ela foi aberta.
     if (existing && text(form, "opened") !== JSON.stringify(existing)) {
-      return { error: "Este produto foi alterado em outra aba. Abra o produto de novo para ver a versão atual antes de salvar." };
+      return { error: PRODUCT_CHANGED };
     }
     const parsed = productFields.safeParse({
       id: id || undefined,
@@ -261,6 +264,8 @@ export async function productAction(_prev: ActionState, form: FormData): Promise
     };
 
     try {
+      // Preparar a foto demora: confere de novo, sem nenhuma espera entre a conferência e a gravação.
+      if (id && text(form, "opened") !== JSON.stringify(findProductById(id))) throw new Error(PRODUCT_CHANGED);
       if (id) updateProduct(id, product);
       else insertProduct(product);
     } catch (error) {

@@ -23,18 +23,23 @@ export async function callApi<T = Record<string, unknown>>(
   options: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown; /** Desiste e devolve falha de rede depois desse tempo. */ timeoutMs?: number } = {},
 ): Promise<ApiSuccess<T> | ApiFailure> {
   const method = options.method ?? "POST";
+  // AbortSignal.timeout não existe no iOS 15 nem em navegadores antigos: ali a chamada falharia antes de sair.
+  const controller = new AbortController();
+  const timer = options.timeoutMs ? setTimeout(() => controller.abort(), options.timeoutMs) : undefined;
   let response: Response;
   try {
     response = await fetch(path, {
       method,
       credentials: "same-origin",
       cache: "no-store",
-      signal: options.timeoutMs ? AbortSignal.timeout(options.timeoutMs) : undefined,
+      signal: controller.signal,
       headers: method === "GET" ? { accept: "application/json" } : { "content-type": "application/json", accept: "application/json" },
       body: method === "GET" ? undefined : JSON.stringify(options.body ?? {}),
     });
   } catch {
     return { ok: false, status: 0, error: MESSAGES.network, fields: {}, retryAfter: null };
+  } finally {
+    clearTimeout(timer);
   }
 
   let payload: Record<string, unknown> = {};

@@ -269,7 +269,7 @@ export function ProductOrderList({
                 {product.inStock ? (
                   <span className="rounded-full bg-mk-deal/[0.08] px-2 py-0.5 font-semibold text-mk-deal">Em estoque</span>
                 ) : (
-                  <span className="rounded-full bg-brick-50 px-2 py-0.5 font-semibold text-brick-600">Sob consulta</span>
+                  <span className="rounded-full bg-brick-50 px-2 py-0.5 font-semibold text-brick-600">Sem estoque</span>
                 )}
                 {product.badge ? (
                   <span className="rounded-full bg-gold-300/25 px-2 py-0.5 font-semibold text-gold-800">{product.badge}</span>

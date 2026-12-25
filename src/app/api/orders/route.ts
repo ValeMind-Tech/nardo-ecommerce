@@ -89,11 +89,11 @@ const FLOW_LABEL: Record<PaymentFlow, string> = {
   card: "Cartão (online)",
 };
 
-/** Mesmo cliente, mesma entrega e mesmos itens. */
+/** Mesmo cliente (com o telefone escrito de qualquer jeito), mesma entrega e mesmos itens. */
 function sameOrder(a: Order, b: Order): boolean {
-  const key = ({ customerName, city, address, fulfillment, payment, notes, couponCode, total, items }: Order) =>
+  const key = ({ customerName, customerPhone, city, address, fulfillment, payment, notes, couponCode, total, items }: Order) =>
     JSON.stringify([
-      customerName, city, address, fulfillment, payment, notes, couponCode ?? "", cents(total),
+      customerName, normalizePhone(customerPhone), city, address, fulfillment, payment, notes, couponCode ?? "", cents(total),
       items.map((item) => `${item.productId}|${item.variant}|${item.quantity}|${cents(item.unitPrice)}`).sort(),
     ]);
   return key(a) === key(b);
@@ -271,8 +271,8 @@ export async function POST(request: NextRequest) {
 
   // Resposta perdida ou página recarregada: o cliente envia de novo o mesmo pedido e ele não pode entrar duas vezes.
   if (!online) {
-    const repeated = findRecentOrders(order.customerPhone, new Date(Date.now() - REPEAT_WINDOW_MS).toISOString()).find(
-      (previous) => previous.status === "novo" && !previous.paymentFlow && sameOrder(previous, order),
+    const repeated = findRecentOrders(new Date(Date.now() - REPEAT_WINDOW_MS).toISOString()).find(
+      (previous) => previous.status !== "cancelado" && !previous.paymentFlow && sameOrder(previous, order),
     );
     if (repeated) return NextResponse.json({ ok: true, id: repeated.id });
   }
