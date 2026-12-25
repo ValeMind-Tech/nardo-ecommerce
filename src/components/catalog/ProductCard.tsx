@@ -116,7 +116,9 @@ export function ProductCard({
           <p className="mt-1 text-[12px] leading-4 text-mk-soft">{product.unitLabel}</p>
           {product.inStock ? (
             <p className="mt-1.5 text-[12px] font-semibold leading-4 text-mk-deal sm:text-[13px]">Retire {pickup} em {store.city.replace(/\/.*$/, "")}</p>
-          ) : null}
+          ) : (
+            <p className="mt-1.5 text-[12px] font-semibold leading-4 text-mk-soft sm:text-[13px]">Sem estoque no momento</p>
+          )}
         </div>
       </div>
 
@@ -134,7 +136,7 @@ export function ProductCard({
 
       {/* Fica no canto da foto: o card inteiro é link, só o "+" e o coração ficam acima dele. */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[2] aspect-square">
-        <button
+        {product.inStock ? <button
           type="button"
           onClick={quickAdd}
           aria-label={`Adicionar ${product.name} ao pedido`}
@@ -147,7 +149,7 @@ export function ProductCard({
           >
             {added ? <Check className="h-5 w-5" aria-hidden="true" /> : <Plus className="h-5 w-5" aria-hidden="true" />}
           </span>
-        </button>
+        </button> : null}
         <span className="sr-only" role="status">
           {added ? `${product.name} adicionado ao pedido` : ""}
         </span>

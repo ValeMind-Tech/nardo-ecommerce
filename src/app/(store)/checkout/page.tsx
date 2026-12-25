@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Check,
@@ -24,6 +25,7 @@ import { callApi } from "@/components/account/api";
 import { useCustomer, type ClientCustomer } from "@/components/account/CustomerProvider";
 import { MinOrderCloser } from "@/components/cart/CartBoosters";
 import { useCart } from "@/components/cart/CartProvider";
+import { UnavailableNotice } from "@/components/cart/UnavailableNotice";
 import { useCatalog } from "@/components/catalog/CatalogProvider";
 import { useShopper } from "@/components/shopper/ShopperProvider";
 import { Price } from "@/components/ui/Price";
@@ -146,6 +148,7 @@ export default function CheckoutPage() {
 }
 
 function Checkout({ customer }: { customer: ClientCustomer | null }) {
+  const router = useRouter();
   const { items, subtotal, totalUnits, updateQuantity, removeItem, clearCart, hydrated } = useCart();
   const { recordOrder } = useShopper();
   const { store, promos, delivery: deliverySettings, payments } = useCatalog();
@@ -187,6 +190,7 @@ function Checkout({ customer }: { customer: ClientCustomer | null }) {
   const [submitting, setSubmitting] = useState(false);
   const [redirecting, setRedirecting] = useState<string | null>(null);
   const [submittedSummary, setSubmittedSummary] = useState<string | null>(null);
+  const [unregistered, setUnregistered] = useState(false);
   const [copied, setCopied] = useState(false);
   const [couponCode, setCouponCode] = useState("");
   const coupon = applyPromo(couponCode, subtotal, promos);
@@ -197,6 +201,9 @@ function Checkout({ customer }: { customer: ClientCustomer | null }) {
   const online = payments.online && payMode === "online";
   const availableMethod: OnlineMethod =
     onlineMethod === "card" && !payments.card ? "checkout_pro" : onlineMethod === "pix" && !payments.pix ? "checkout_pro" : onlineMethod;
+
+  /** Mesmo pedido enviado de novo só reabre o WhatsApp, sem registrar outra vez no painel. */
+  const lastSent = useRef<{ key: string; url: string } | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -249,6 +256,7 @@ function Checkout({ customer }: { customer: ClientCustomer | null }) {
       paymentMode: online ? ONLINE_METHOD_TO_MODE[availableMethod] : "whatsapp",
       notes,
       couponCode: coupon.status === "applied" ? coupon.promo.code : "",
+      expectedTotal: Math.round(total * 100) / 100,
     };
 
     if (!online) {
@@ -259,29 +267,29 @@ function Checkout({ customer }: { customer: ClientCustomer | null }) {
         deliverySettings,
       );
       const whatsappUrl = buildWhatsAppUrl(summary, store);
-      if (customer) {
-        const whatsapp = window.open("about:blank", "_blank");
-        if (whatsapp) whatsapp.opener = null;
-        setSubmitting(true);
-        const result = await callApi("/api/orders", { body: orderPayload });
-        setSubmitting(false);
-        if (!result.ok) {
-          whatsapp?.close();
-          setError(result.error);
-          return;
-        }
-        if (whatsapp && !whatsapp.closed) whatsapp.location.replace(whatsappUrl);
-      } else {
-        void fetch("/api/orders", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(orderPayload),
-          keepalive: true,
-        }).catch(() => {
-          // A conversa pelo WhatsApp continua disponível para convidados.
-        });
-        window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+      const key = JSON.stringify(orderPayload);
+      if (lastSent.current?.key === key) {
+        window.open(lastSent.current.url, "_blank", "noopener,noreferrer");
+        return;
       }
+      // A janela abre já no toque (depois da espera o navegador bloquearia) e só vai para o WhatsApp
+      // quando a loja confirmou itens e preços: a mensagem e o painel mostram sempre o mesmo pedido.
+      const whatsapp = window.open("about:blank", "_blank");
+      if (whatsapp) whatsapp.opener = null;
+      setSubmitting(true);
+      const result = await callApi("/api/orders", { body: orderPayload });
+      setSubmitting(false);
+      // Sem conexão com a loja, a venda não pode parar: o WhatsApp abre e a tela avisa que faltou o registro.
+      const offline = !result.ok && (result.status === 0 || result.status === 429 || result.status >= 500);
+      if (!result.ok && !offline) {
+        whatsapp?.close();
+        setError(result.error);
+        if (result.status === 409) router.refresh();
+        return;
+      }
+      if (whatsapp && !whatsapp.closed) whatsapp.location.replace(whatsappUrl);
+      if (result.ok) lastSent.current = { key, url: whatsappUrl };
+      setUnregistered(offline);
       setSubmittedSummary(summary);
       recordOrder(orderItems);
       return;
@@ -292,6 +300,7 @@ function Checkout({ customer }: { customer: ClientCustomer | null }) {
     if (!result.ok || !result.data.redirectUrl) {
       setError(result.ok ? "Não foi possível iniciar o pagamento. Tente novamente." : result.error);
       setSubmitting(false);
+      if (!result.ok && result.status === 409) router.refresh();
       return;
     }
     setRedirecting(result.data.redirectUrl);
@@ -357,6 +366,7 @@ function Checkout({ customer }: { customer: ClientCustomer | null }) {
             Ir para o catálogo
           </Link>
         </div>
+        <UnavailableNotice className="mx-auto mt-3 max-w-lg" />
         <MinOrderCloser className="mx-auto mt-3 max-w-lg sm:rounded-[6px]" />
       </div>
     );
@@ -396,6 +406,11 @@ function Checkout({ customer }: { customer: ClientCustomer | null }) {
               <p className="mt-1 text-[14px] text-mk-soft">
                 Se o WhatsApp não abriu no seu aparelho, toque no botão abaixo ou copie o resumo para colar na conversa.
               </p>
+              {unregistered ? (
+                <p role="alert" className="mt-2 text-[14px] font-semibold text-brick-600">
+                  O pedido não ficou registrado no site. Confirme que a mensagem foi enviada no WhatsApp: é por ela que a loja vai te atender.
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -425,6 +440,7 @@ function Checkout({ customer }: { customer: ClientCustomer | null }) {
               type="button"
               onClick={() => {
                 clearCart();
+                lastSent.current = null;
                 setSubmittedSummary(null);
               }}
               className="inline-flex h-12 items-center rounded-[4px] px-3 text-[14px] font-semibold text-cobalt-700 hover:underline"
@@ -691,6 +707,7 @@ function Checkout({ customer }: { customer: ClientCustomer | null }) {
               <textarea
                 id="customer-notes"
                 rows={3}
+                maxLength={600}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Ex.: Nas películas 3D separar 5 para iPhone 14 e 5 para Samsung A55."
@@ -706,6 +723,7 @@ function Checkout({ customer }: { customer: ClientCustomer | null }) {
             Resumo do pedido
           </h2>
 
+          <UnavailableNotice className="mt-3" />
           <ul className="mt-3 divide-y divide-mk-line border-y border-mk-line" aria-label="Itens do pedido">
             {items.map((item) => (
               <li key={`${item.productId}-${item.variant}`} className="flex gap-3 py-3">

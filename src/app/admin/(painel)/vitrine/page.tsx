@@ -67,7 +67,7 @@ export default async function AdminStorefrontPage({
         />
       </div>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex flex-col gap-5">
           <StorefrontForm products={products} dealProductId={dealProductId} />
 
@@ -141,7 +141,7 @@ export default async function AdminStorefrontPage({
               {inStock.length} produtos na vitrine
             </p>
             <p className="mt-1 text-[12px] leading-5 text-mk-soft">
-              Produtos sob consulta ficam fora da home, mas continuam no catálogo para o cliente pedir pelo WhatsApp.
+              Produtos sem estoque ficam no fim das listas, sem botão de compra. O cliente ainda pode perguntar pelo WhatsApp.
             </p>
           </section>
         </div>

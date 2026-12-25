@@ -34,6 +34,8 @@ import {
   listCampaigns,
   listCampaignsWithMeta,
   listCategories,
+  listPromosWithStatus,
+  listReels,
   nextProductId,
   productSlugExists,
   readSettings,
@@ -53,6 +55,8 @@ import {
   writeStorefront,
 } from "@/lib/db";
 import { getMercadoPagoConfig, isMercadoPagoConfigured } from "@/lib/payments/config";
+import { MAX_ITEM_QTY } from "@/lib/cart";
+import { parseBrNumber } from "@/lib/number-br";
 import { cancelMercadoPagoPayment, refundMercadoPagoPayment, testMercadoPagoConnection } from "@/lib/payments/mercadopago";
 import { applyMercadoPagoPayment } from "@/lib/payments/service";
 import { removeImageUpload, removeUpload, saveImage, uploadExists } from "@/lib/uploads";
@@ -61,10 +65,8 @@ import { isVideoUploadPath } from "@/lib/video-files";
 export type ActionState = { error?: string; success?: string } | null;
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
-const number = (form: FormData, key: string) => {
-  const raw = text(form, key).replace(/\s/g, "").replace(",", ".");
-  return raw ? Number(raw) : undefined;
-};
+const number = (form: FormData, key: string) => parseBrNumber(text(form, key));
+const amount = (message: string) => z.number({ error: message });
 const checked = (form: FormData, key: string) => form.get(key) === "on" || form.get(key) === "true";
 const fileOf = (form: FormData, key: string): File | null => {
   const value = form.get(key);
@@ -181,14 +183,18 @@ const productFields = z.object({
   slug: z.string().regex(/^[a-z0-9-]+$/, "O endereço deve usar apenas letras minúsculas, números e hífen."),
   sku: z.string().min(1, "Informe o SKU."),
   categorySlug: z.string().min(1, "Escolha uma categoria."),
-  price: z.number().positive("O preço deve ser maior que zero."),
-  compareAtPrice: z.number().positive().optional(),
+  price: amount("Informe um preço válido, como 29,90 ou 1.500,00.").min(0.01, "O preço deve ser maior que zero."),
+  compareAtPrice: amount("Informe um preço de varejo válido, como 49,90, ou deixe vazio.").optional(),
   unitLabel: z.string().min(1, "Informe a unidade de venda."),
-  minSuggestedQty: z.number().int().min(1).optional(),
+  minSuggestedQty: amount("A compra sugerida deve ser um número inteiro, como 3.")
+    .int("A compra sugerida deve ser um número inteiro, como 3.")
+    .min(1, "A compra sugerida deve ser de pelo menos 1 unidade.")
+    .max(MAX_ITEM_QTY, `A compra sugerida vai até ${MAX_ITEM_QTY} unidades.`)
+    .optional(),
   badge: z.enum(["", "Mais Vendido", "Oferta", "Novidade"]),
   shortDescription: z.string().min(1, "Escreva a descrição curta."),
   description: z.string().min(1, "Escreva a descrição completa."),
-  variants: z.array(z.string()).min(1, "Inclua ao menos uma opção de compra."),
+  variants: z.array(z.string().max(80, "Cada opção de compra pode ter até 80 letras.")).min(1, "Inclua ao menos uma opção de compra."),
 });
 
 export async function productAction(_prev: ActionState, form: FormData): Promise<ActionState> {
@@ -205,7 +211,7 @@ export async function productAction(_prev: ActionState, form: FormData): Promise
       sku: text(form, "sku"),
       categorySlug: text(form, "categorySlug"),
       price: number(form, "price"),
-      compareAtPrice: number(form, "compareAtPrice") || undefined,
+      compareAtPrice: number(form, "compareAtPrice"),
       unitLabel: text(form, "unitLabel"),
       minSuggestedQty: number(form, "minSuggestedQty"),
       badge: text(form, "badge"),
@@ -215,15 +221,18 @@ export async function productAction(_prev: ActionState, form: FormData): Promise
     });
     if (!parsed.success) return { error: parsed.error.issues[0].message };
     const data = parsed.data;
+    if (data.compareAtPrice !== undefined && data.compareAtPrice <= data.price) {
+      return { error: "O preço de varejo (riscado) precisa ser maior que o preço de venda. Deixe vazio se não houver desconto." };
+    }
     if (productSlugExists(data.slug, id || undefined)) return { error: "Já existe um produto com esse endereço." };
     if (!listCategories().some((category) => category.slug === data.categorySlug)) {
       return { error: "Escolha uma categoria válida para o produto." };
     }
 
-    const currentImage = text(form, "currentImage");
+    // Na edição vale a foto do banco: outra aba pode ter trocado a foto depois que esta foi aberta.
+    const currentImage = existing?.image ?? "";
     const imageFile = fileOf(form, "imageFile");
     if (!imageFile && !currentImage) return { error: "Envie a foto principal do produto." };
-    const previousImage = existing?.image ?? currentImage;
     const newImage = imageFile ? await saveImage(imageFile, "products", 1200) : "";
     const image = newImage || currentImage;
 
@@ -255,8 +264,8 @@ export async function productAction(_prev: ActionState, form: FormData): Promise
       if (newImage) await removeImageUpload(newImage).catch(() => {});
       throw error;
     }
-    if (newImage && previousImage && previousImage !== image) {
-      await removeUnusedProductImage(previousImage);
+    if (newImage && currentImage && currentImage !== image) {
+      await removeUnusedProductImage(currentImage);
     }
     saved = product.name;
   } catch (error) {
@@ -270,8 +279,16 @@ export async function deleteProductAction(form: FormData) {
   await requireAdminAction();
   const id = text(form, "id");
   const product = id ? findProductById(id) : undefined;
+  // O banco apaga junto as campanhas e os vídeos do produto; os arquivos deles saem aqui.
+  const campaigns = listCampaigns().filter((campaign) => campaign.productId === id);
+  const reels = listReels().filter((reel) => reel.productId === id);
   if (id) deleteProduct(id);
   if (product) await removeUnusedProductImage(product.image);
+  for (const campaign of campaigns) await removeUnusedCampaignPhoto(campaign.photo);
+  for (const reel of reels) {
+    await removeOldReelFile(reel.src, false);
+    await removeOldReelFile(reel.poster, true);
+  }
   refresh();
   redirect("/admin/produtos?excluido=1");
 }
@@ -300,7 +317,8 @@ export async function duplicateProductAction(form: FormData) {
   if (!source) redirect("/admin/produtos");
   const id = nextProductId();
   const suffix = id.replace(/^nv-/, "");
-  const slug = `${source.slug}-${suffix}`;
+  // Mesmo limite do slugify: um endereço maior seria cortado ao editar e bateria com o do original.
+  const slug = `${source.slug.slice(0, 79 - suffix.length)}-${suffix}`;
   const copy: Product = {
     ...source,
     id,
@@ -390,11 +408,11 @@ export async function deleteCategoryAction(form: FormData) {
 /* ---------- Cupons ---------- */
 
 const promoFields = z.object({
-  code: z.string().min(2, "Informe o código do cupom."),
+  code: z.string().min(2, "Informe o código do cupom.").max(30, "O código do cupom pode ter até 30 letras."),
   label: z.string().min(2, "Escreva a descrição do cupom."),
   kind: z.enum(["percent", "fixed"]),
-  value: z.number().positive("O desconto deve ser maior que zero."),
-  minSubtotal: z.number().min(0).optional(),
+  value: amount("Informe um desconto válido, como 10 ou 20,00.").min(0.01, "O desconto deve ser maior que zero."),
+  minSubtotal: amount("Informe um pedido mínimo válido, como 300,00, ou deixe vazio.").min(0).optional(),
 });
 
 export async function promoAction(_prev: ActionState, form: FormData): Promise<ActionState> {
@@ -406,17 +424,22 @@ export async function promoAction(_prev: ActionState, form: FormData): Promise<A
       label: text(form, "label"),
       kind: text(form, "kind"),
       value: number(form, "value"),
-      minSubtotal: number(form, "minSubtotal") || undefined,
+      minSubtotal: number(form, "minSubtotal"),
     });
     if (!parsed.success) return { error: parsed.error.issues[0].message };
     const data = parsed.data;
+    if (data.kind === "percent" && data.value > 100) return { error: "O desconto em porcentagem vai até 100." };
+    const original = text(form, "originalCode").toUpperCase();
+    if (original !== data.code && listPromosWithStatus().some((item) => item.promo.code === data.code)) {
+      return { error: `Já existe um cupom com o código ${data.code}. Edite o cupom existente ou use outro código.` };
+    }
     const promo: Promo =
       data.kind === "percent"
         ? {
             code: data.code,
             label: data.label,
             kind: "percent",
-            percent: Math.min(100, data.value),
+            percent: data.value,
             ...(data.minSubtotal ? { minSubtotal: data.minSubtotal } : {}),
           }
         : {
@@ -426,9 +449,8 @@ export async function promoAction(_prev: ActionState, form: FormData): Promise<A
             amount: Math.round(data.value * 100) / 100,
             ...(data.minSubtotal ? { minSubtotal: data.minSubtotal } : {}),
           };
-    const original = text(form, "originalCode").toUpperCase();
-    if (original && original !== promo.code) deletePromo(original);
     upsertPromo(promo, checked(form, "active"));
+    if (original && original !== promo.code) deletePromo(original);
     saved = promo.code;
   } catch (error) {
     return fail(error);
@@ -452,7 +474,10 @@ const campaignFields = z.object({
   productId: z.string().min(1, "Escolha o produto da campanha."),
   title: z.string().min(2, "Informe o título."),
   line: z.string().min(2, "Informe a linha de apoio."),
-  sortOrder: z.number().int().min(0).optional(),
+  sortOrder: amount("A ordem deve ser um número inteiro, como 1.")
+    .int("A ordem deve ser um número inteiro, como 1.")
+    .min(0)
+    .optional(),
 });
 
 export async function campaignAction(_prev: ActionState, form: FormData): Promise<ActionState> {
@@ -471,10 +496,9 @@ export async function campaignAction(_prev: ActionState, form: FormData): Promis
     });
     if (!parsed.success) return { error: parsed.error.issues[0].message };
     const data = parsed.data;
-    const currentPhoto = text(form, "currentPhoto");
+    const currentPhoto = existing?.photo ?? "";
     const photoFile = fileOf(form, "photoFile");
     if (!photoFile && !currentPhoto) return { error: "Envie a foto da campanha." };
-    const previousPhoto = existing?.photo ?? currentPhoto;
     const newPhoto = photoFile ? await saveImage(photoFile, "campaigns", 1920) : "";
     const photo = newPhoto || currentPhoto;
     const videos = form.getAll("videos").map(String).filter(Boolean);
@@ -493,8 +517,8 @@ export async function campaignAction(_prev: ActionState, form: FormData): Promis
       if (newPhoto) await removeImageUpload(newPhoto).catch(() => {});
       throw error;
     }
-    if (newPhoto && previousPhoto && previousPhoto !== photo) {
-      await removeUnusedCampaignPhoto(previousPhoto);
+    if (newPhoto && currentPhoto && currentPhoto !== photo) {
+      await removeUnusedCampaignPhoto(currentPhoto);
     }
     saved = campaign.title;
   } catch (error) {
@@ -741,6 +765,7 @@ export async function storefrontAction(_prev: ActionState, form: FormData): Prom
     if (dealProductId && !findProductById(dealProductId)) {
       return { error: "Escolha um produto válido para a oferta do dia." };
     }
+    if (text(form, "mode") === "fixa" && !dealProductId) return { error: "Escolha o produto da oferta do dia." };
     writeStorefront({ dealProductId: dealProductId || undefined });
   } catch (error) {
     return fail(error);
@@ -795,7 +820,7 @@ const settingsFields = z.object({
   secondaryPhone: z.string().min(8, "Informe o telefone alternativo."),
   instagramHandle: z.string().min(2, "Informe o Instagram."),
   instagramUrl: z.string().url("Informe um link válido do Instagram."),
-  wholesaleMinOrder: z.number().min(0, "O mínimo não pode ser negativo."),
+  wholesaleMinOrder: amount("Informe um pedido mínimo válido, como 150,00.").min(0, "O mínimo não pode ser negativo."),
   deliveryNote: z.string().min(2, "Informe a observação de entrega."),
   deliveryCities: z.string().min(2, "Informe as cidades atendidas."),
   shippingNote: z.string().min(2, "Informe a observação de envio."),
@@ -832,7 +857,7 @@ export async function settingsAction(_prev: ActionState, form: FormData): Promis
       open: Math.min(23, Math.max(0, Math.round(number(form, `open_${day}`) ?? current.hours[day].open))),
       close: Math.min(24, Math.max(1, Math.round(number(form, `close_${day}`) ?? current.hours[day].close))),
     }));
-    if (hours.some((hour) => hour.close <= hour.open)) {
+    if (hours.some((hour) => !(hour.close > hour.open))) {
       return { error: "O horário de fechamento precisa ser depois do horário de abertura." };
     }
     writeSettings({

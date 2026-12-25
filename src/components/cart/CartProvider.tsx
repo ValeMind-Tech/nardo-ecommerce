@@ -11,11 +11,16 @@ import {
 } from "react";
 import type { Product } from "@/lib/catalog-types";
 import type { CartItem } from "@/lib/whatsapp";
+import { useCatalog } from "@/components/catalog/CatalogProvider";
+import { MAX_ITEM_QTY, reconcileCart } from "@/lib/cart";
 
 const STORAGE_KEY = "nv_atacado_cart_v1";
 
 interface CartContextValue {
   items: CartItem[];
+  /** Itens salvos que saíram da loja ou ficaram sem estoque: não entram no total nem no pedido. */
+  unavailable: CartItem[];
+  dismissUnavailable: () => void;
   isOpen: boolean;
   hydrated: boolean;
   totalUnits: number;
@@ -31,7 +36,9 @@ interface CartContextValue {
 const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
+  const { products } = useCatalog();
+  const [stored, setItems] = useState<CartItem[]>([]);
+  const { items, unavailable } = useMemo(() => reconcileCart(stored, products), [stored, products]);
   const [isOpen, setIsOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
@@ -54,24 +61,24 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
     } catch {
       // Ignore storage quota errors
     }
-  }, [items, hydrated]);
+  }, [stored, hydrated]);
 
   const openCart = useCallback(() => setIsOpen(true), []);
   const closeCart = useCallback(() => setIsOpen(false), []);
 
   const addItem = useCallback((product: Product, variant: string, quantity = 1) => {
-    const qty = Math.max(1, quantity);
+    const qty = Math.min(MAX_ITEM_QTY, Math.max(1, quantity));
     setItems((prev) => {
       const idx = prev.findIndex(
         (item) => item.productId === product.id && item.variant === variant,
       );
       if (idx >= 0) {
         const next = [...prev];
-        next[idx] = { ...next[idx], quantity: next[idx].quantity + qty };
+        next[idx] = { ...next[idx], quantity: Math.min(MAX_ITEM_QTY, next[idx].quantity + qty) };
         return next;
       }
       return [
@@ -98,7 +105,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       }
       return prev.map((item) =>
         item.productId === productId && item.variant === variant
-          ? { ...item, quantity }
+          ? { ...item, quantity: Math.min(MAX_ITEM_QTY, quantity) }
           : item,
       );
     });
@@ -114,19 +121,25 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems([]);
   }, []);
 
+  const dismissUnavailable = useCallback(() => {
+    setItems((prev) => reconcileCart(prev, products).items);
+  }, [products]);
+
   const totalUnits = useMemo(
     () => items.reduce((sum, item) => sum + item.quantity, 0),
     [items],
   );
 
   const subtotal = useMemo(
-    () => items.reduce((sum, item) => sum + item.price * item.quantity, 0),
+    () => Math.round(items.reduce((sum, item) => sum + item.price * item.quantity, 0) * 100) / 100,
     [items],
   );
 
   const value = useMemo<CartContextValue>(
     () => ({
       items,
+      unavailable,
+      dismissUnavailable,
       isOpen,
       hydrated,
       totalUnits,
@@ -140,6 +153,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }),
     [
       items,
+      unavailable,
+      dismissUnavailable,
       isOpen,
       hydrated,
       totalUnits,

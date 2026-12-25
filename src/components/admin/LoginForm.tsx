@@ -1,13 +1,14 @@
 "use client";
 
 import { useActionState } from "react";
+import { keepTypedValues } from "@/components/admin/FormParts";
 import { LockKeyhole, UserRound } from "lucide-react";
 import { loginAction, type ActionState } from "@/app/admin/actions";
 
 export function LoginForm() {
   const [state, action] = useActionState<ActionState, FormData>(loginAction, null);
   return (
-    <form action={action} className="mt-6">
+    <form action={action} ref={keepTypedValues} className="mt-6">
       <label htmlFor="username" className="block text-[13px] font-semibold text-mk-ink">
         Usuário
       </label>

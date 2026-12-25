@@ -3,6 +3,18 @@
 import { useFormStatus } from "react-dom";
 import type { ActionState } from "@/app/admin/actions";
 
+/**
+ * O React limpa o formulário depois de toda action, mesmo quando ela devolve erro, e o lojista
+ * perderia o que digitou e a foto escolhida. Cancelar o reset mantém tudo na tela para corrigir.
+ * Use como `ref` do form: o ouvinte precisa ser nativo, porque o React ignora `onReset` nesse momento.
+ */
+export function keepTypedValues(form: HTMLFormElement | null) {
+  if (!form) return;
+  const cancel = (event: Event) => event.preventDefault();
+  form.addEventListener("reset", cancel);
+  return () => form.removeEventListener("reset", cancel);
+}
+
 export const inputClass =
   "mt-1.5 h-11 w-full rounded-[12px] border border-mk-line bg-white px-3 text-[15px] text-mk-ink outline-none transition-colors placeholder:text-mk-soft focus:border-cobalt-700 focus:ring-2 focus:ring-cobalt-700/15";
 export const areaClass =
@@ -50,11 +62,13 @@ export function DeleteButton({
   className = "",
   disabled = false,
   title,
+  confirmMessage = "Tem certeza? Essa ação não pode ser desfeita.",
 }: {
   label?: string;
   className?: string;
   disabled?: boolean;
   title?: string;
+  confirmMessage?: string;
 }) {
   return (
     <button
@@ -66,7 +80,7 @@ export function DeleteButton({
           event.preventDefault();
           return;
         }
-        if (!window.confirm("Tem certeza? Essa ação não pode ser desfeita.")) event.preventDefault();
+        if (!window.confirm(confirmMessage)) event.preventDefault();
       }}
       className={`inline-flex min-h-9 items-center rounded-[10px] px-2.5 text-[13px] font-semibold text-brick-600 transition-colors enabled:hover:bg-brick-50 disabled:cursor-not-allowed disabled:text-mk-soft disabled:opacity-70 ${className}`}
     >

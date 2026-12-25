@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { settingsAction, type ActionState } from "@/app/admin/actions";
-import { FormMessage, SubmitButton, areaClass, hintClass, inputClass, labelClass } from "@/components/admin/FormParts";
+import { FormMessage, SubmitButton, areaClass, hintClass, inputClass, labelClass, keepTypedValues } from "@/components/admin/FormParts";
 import type { Settings } from "@/lib/db";
 
 const DAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
@@ -40,7 +40,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
   const { store, hours, delivery } = settings;
 
   return (
-    <form action={action} className="mt-5 flex flex-col gap-5">
+    <form action={action} ref={keepTypedValues} className="mt-5 flex flex-col gap-5">
       <section className="rounded-[18px] border border-mk-line bg-white p-5">
         <h2 className="font-display text-[17px] font-bold text-mk-ink">Identidade da loja</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">

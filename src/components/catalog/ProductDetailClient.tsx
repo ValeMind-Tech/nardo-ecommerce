@@ -85,7 +85,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
               </span>
             </p>
             <div className="mt-1.5 flex items-start gap-2">
-              <h1 className="flex-1 font-display text-[26px] font-bold leading-[1.06] tracking-tight text-mk-ink lg:text-[36px]">
+              <h1 className="min-w-0 flex-1 break-words font-display text-[26px] font-bold leading-[1.06] tracking-tight text-mk-ink lg:text-[36px]">
                 {product.name}
               </h1>
               <button
@@ -232,14 +232,16 @@ export function ProductDetailClient({ product }: { product: Product }) {
             <button
               type="button"
               onClick={buyNow}
-              className="flex h-12 items-center justify-center rounded-[4px] bg-cobalt-700 px-4 text-[15px] font-semibold text-white transition-colors hover:bg-cobalt-800 active:bg-cobalt-900"
+              disabled={!product.inStock}
+              className="flex h-12 items-center justify-center rounded-[4px] bg-cobalt-700 px-4 text-[15px] font-semibold text-white transition-colors enabled:hover:bg-cobalt-800 enabled:active:bg-cobalt-900 disabled:cursor-not-allowed disabled:bg-mk-soft"
             >
-              Comprar agora
+              {product.inStock ? "Comprar agora" : "Sem estoque no momento"}
             </button>
             <button
               type="button"
               onClick={addToOrder}
-              className="flex h-12 items-center justify-center rounded-[4px] bg-mk-action-tint px-4 text-[15px] font-semibold text-cobalt-700 transition-colors hover:bg-cobalt-100 active:bg-cobalt-200"
+              hidden={!product.inStock}
+              className="flex h-12 items-center justify-center rounded-[4px] bg-mk-action-tint px-4 text-[15px] font-semibold text-cobalt-700 transition-colors hover:bg-cobalt-100 active:bg-cobalt-200 [&[hidden]]:hidden"
             >
               Adicionar ao pedido
             </button>
@@ -281,7 +283,8 @@ export function ProductDetailClient({ product }: { product: Product }) {
           <button
             type="button"
             onClick={addToOrder}
-            className="flex h-12 min-w-0 flex-1 flex-col items-center justify-center rounded-[4px] bg-mk-action-tint px-2 text-cobalt-700 transition-colors active:bg-cobalt-200"
+            hidden={!product.inStock}
+            className="flex h-12 min-w-0 flex-1 flex-col [&[hidden]]:hidden items-center justify-center rounded-[4px] bg-mk-action-tint px-2 text-cobalt-700 transition-colors active:bg-cobalt-200"
           >
             <span className="text-[14px] font-semibold leading-tight">Adicionar ao pedido</span>
             <span className="tabular-nums truncate text-[12px] leading-tight">
@@ -291,9 +294,10 @@ export function ProductDetailClient({ product }: { product: Product }) {
           <button
             type="button"
             onClick={buyNow}
-            className="flex h-12 min-w-0 flex-1 items-center justify-center rounded-[4px] bg-cobalt-700 px-2 text-[15px] font-semibold text-white transition-colors active:bg-cobalt-900"
+            disabled={!product.inStock}
+            className="flex h-12 min-w-0 flex-1 items-center justify-center rounded-[4px] bg-cobalt-700 px-2 text-[15px] font-semibold text-white transition-colors enabled:active:bg-cobalt-900 disabled:bg-mk-soft"
           >
-            Comprar agora
+            {product.inStock ? "Comprar agora" : "Sem estoque no momento"}
           </button>
         </div>
       </div>
@@ -318,7 +322,7 @@ function ProductDetails({ product, categoryName }: { product: Product; categoryN
   return (
     <section className="mt-3 bg-white px-4 py-6 shadow-[0_1px_2px_rgb(0_0_0/0.12)] sm:rounded-[6px] sm:px-6 lg:px-8 lg:py-8">
       <h2 className="text-[20px] font-semibold leading-7 text-mk-ink">Descrição</h2>
-      <p className="mt-3 max-w-[70ch] text-[16px] leading-relaxed text-mk-soft">{product.description}</p>
+      <p className="mt-3 max-w-[70ch] whitespace-pre-line text-[16px] leading-relaxed text-mk-soft">{product.description}</p>
       <h3 className="mt-6 text-[16px] font-semibold text-mk-ink">O que você precisa saber</h3>
       <ul className="mt-2 max-w-[70ch] list-disc space-y-1.5 pl-5 text-[15px] leading-relaxed text-mk-ink marker:text-mk-soft">
         {product.specs.map((spec) => (

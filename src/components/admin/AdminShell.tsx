@@ -96,7 +96,7 @@ export function AdminShell({ storeName, children }: { storeName: string; childre
 
   return (
     <div className="min-h-screen bg-[#eef3fb] text-mk-ink lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-screen flex-col border-r border-mk-line/80 bg-[#f7f9fe]/90 px-4 py-6 backdrop-blur lg:flex">
+      <aside className="sticky top-0 hidden h-screen flex-col overflow-y-auto border-r border-mk-line/80 bg-[#f7f9fe]/90 px-4 py-6 backdrop-blur lg:flex">
         {nav}
       </aside>
 
@@ -122,7 +122,7 @@ export function AdminShell({ storeName, children }: { storeName: string; childre
               onClick={() => setOpen(false)}
               className="absolute inset-0 bg-cobalt-950/35 backdrop-blur-[2px]"
             />
-            <div className="absolute inset-y-0 left-0 flex w-[286px] max-w-[86vw] flex-col bg-[#f7f9fe] px-4 py-6 shadow-2xl">
+            <div className="absolute inset-y-0 left-0 flex w-[286px] max-w-[86vw] flex-col overflow-y-auto bg-[#f7f9fe] px-4 py-6 shadow-2xl">
               <button
                 type="button"
                 onClick={() => setOpen(false)}

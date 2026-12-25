@@ -11,7 +11,12 @@ import { formatBRL } from "@/lib/catalog";
 import { withBasePath } from "@/lib/assets";
 import { VideoShelf } from "./VideoShelf";
 
+/** Sem campanha não há destaque. Fica fora do componente com efeitos para a troca entre zero e uma não quebrar a página. */
 export function VideoHero({ campaigns }: { campaigns: Campaign[] }) {
+  return campaigns.length > 0 ? <VideoHeroDeck campaigns={campaigns} /> : null;
+}
+
+function VideoHeroDeck({ campaigns }: { campaigns: Campaign[] }) {
   const [index, setIndex] = useState(0);
   const [auto, setAuto] = useState(true);
   const [visible, setVisible] = useState(false);
@@ -20,7 +25,6 @@ export function VideoHero({ campaigns }: { campaigns: Campaign[] }) {
   const touch = useRef<{ x: number; y: number } | null>(null);
   const { isOpen } = useCart();
   const { productById } = useCatalog();
-  if (campaigns.length === 0) return null;
   const campaign = campaigns[index % campaigns.length];
   const product = productById(campaign.productId);
 

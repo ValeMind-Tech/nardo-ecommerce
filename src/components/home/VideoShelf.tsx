@@ -18,6 +18,8 @@ export function VideoShelf({ ids }: { ids?: string[] }) {
   // Na home (sem `ids`) o vídeo não toca sozinho: só com o ponteiro ou o foco em cima do card.
   const hoverPlay = !ids;
 
+  if (videos.length === 0) return null;
+
   function scroll(dir: number) {
     const el = track.current!;
     const step = el.children[0]?.clientWidth + 12;

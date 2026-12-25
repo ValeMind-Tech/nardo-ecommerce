@@ -282,7 +282,7 @@ export function ProductOrderList({
               </p>
             </div>
             <p className="hidden text-[14px] font-semibold tabular-nums text-mk-ink sm:block">{formatBRL(product.price)}</p>
-            <p className="hidden text-[13px] text-mk-soft sm:block">{product.inStock ? "Publicado" : "Oculto"}</p>
+            <p className="hidden text-[13px] text-mk-soft sm:block">{product.inStock ? "À venda" : "Sem estoque"}</p>
             <div className="col-span-3 flex flex-wrap items-center justify-end gap-1 border-t border-mk-line pt-2 sm:col-span-1 sm:border-0 sm:pt-0">
               <span className="mr-1 flex items-center">
                 <button
@@ -322,7 +322,7 @@ export function ProductOrderList({
               </form>
               <form action={deleteProductAction}>
                 <input type="hidden" name="id" value={product.id} />
-                <DeleteButton />
+                <DeleteButton confirmMessage="Excluir este produto? As campanhas e os vídeos dele também são apagados. Essa ação não pode ser desfeita." />
               </form>
             </div>
           </li>

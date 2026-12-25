@@ -43,7 +43,7 @@ export function buildOrderSummaryText(
   promo?: AppliedPromo,
   delivery?: DeliverySettings,
 ): string {
-  const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const subtotal = Math.round(items.reduce((sum, item) => sum + item.price * item.quantity, 0) * 100) / 100;
   const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
   const meetsMinimum = subtotal >= store.wholesaleMinOrder;
 

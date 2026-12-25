@@ -22,9 +22,9 @@ export function ShoppableVideo({ video, product, gate }: { video: ProductVideo; 
       <button className="mare-save" aria-pressed={liked} aria-label={`Salvar ${product.name}`} onClick={() => toggleSaved(product.id)}>
         <Heart size={18} fill={liked ? "currentColor" : "none"} />
       </button>
-      <button className="mare-add" onClick={() => addItem(product, product.variants[0] ?? "Padrão", 1)} aria-label={`Adicionar ${product.name} ao pedido`}>
+      {product.inStock ? <button className="mare-add" onClick={() => addItem(product, product.variants[0] ?? "Padrão", 1)} aria-label={`Adicionar ${product.name} ao pedido`}>
         <Plus size={18} /><span>Adicionar</span>
-      </button>
+      </button> : null}
     </div>
   );
 }

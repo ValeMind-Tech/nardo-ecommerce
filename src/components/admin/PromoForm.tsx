@@ -3,14 +3,14 @@
 import { useActionState } from "react";
 import Link from "next/link";
 import { promoAction, type ActionState } from "@/app/admin/actions";
-import { FormMessage, SubmitButton, hintClass, inputClass, labelClass } from "@/components/admin/FormParts";
+import { FormMessage, SubmitButton, hintClass, inputClass, labelClass, keepTypedValues } from "@/components/admin/FormParts";
 import type { Promo } from "@/lib/catalog-types";
 
 export function PromoForm({ promo, active = true }: { promo?: Promo; active?: boolean }) {
   const [state, action] = useActionState<ActionState, FormData>(promoAction, null);
 
   return (
-    <form action={action} className="mt-4 grid gap-4 sm:grid-cols-2">
+    <form action={action} ref={keepTypedValues} className="mt-4 grid gap-4 sm:grid-cols-2">
       {promo ? <input type="hidden" name="originalCode" value={promo.code} /> : null}
       <div>
         <label className={labelClass} htmlFor="code">

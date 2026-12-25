@@ -164,10 +164,10 @@ export function VideoExplore({ category = "" }: { category?: string }) {
             </>
           ) : (
             <div className="mt-16 text-center">
-              <p className="text-lg font-semibold text-mk-ink">Nenhum vídeo nesse departamento ainda</p>
-              <button type="button" onClick={() => pick("")} className="mt-4 h-11 rounded-lg bg-mk-ink px-5 font-semibold text-white hover:bg-black">
-                Ver todos os vídeos
-              </button>
+              <p className="text-lg font-semibold text-mk-ink">Ainda não tem vídeo por aqui</p>
+              <Link href="/catalogo" className="mt-4 inline-flex h-11 items-center rounded-lg bg-mk-ink px-5 font-semibold text-white hover:bg-black">
+                Ver o catálogo
+              </Link>
             </div>
           )}
         </div>

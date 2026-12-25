@@ -1,4 +1,5 @@
 import type { Product } from "./catalog-types";
+import { offPct } from "./price.ts";
 
 export type SortOption = "relevancia" | "menor-preco" | "maior-preco" | "ofertas" | "novidades";
 
@@ -24,7 +25,7 @@ export interface RankContext {
 }
 
 export function discountPct(p: Product): number {
-  return p.compareAtPrice ? Math.round(((p.compareAtPrice - p.price) / p.compareAtPrice) * 100) : 0;
+  return offPct(p.price, p.compareAtPrice);
 }
 
 function normalize(text: string): string {
@@ -67,7 +68,11 @@ function relevanceScore(p: Product, ctx: RankContext = {}): number {
 const byPriceThenName = (a: Product, b: Product) => a.price - b.price || a.name.localeCompare(b.name, "pt-BR");
 
 const COMPARATORS: Record<SortOption, (ctx: RankContext) => (a: Product, b: Product) => number> = {
-  relevancia: (ctx) => (a, b) => relevanceScore(b, ctx) - relevanceScore(a, ctx) || byPriceThenName(a, b),
+  // Sem busca, vale a ordem definida no painel (a lista já chega nela e o sort é estável).
+  relevancia: (ctx) => (a, b) =>
+    ctx.query
+      ? relevanceScore(b, ctx) - relevanceScore(a, ctx) || byPriceThenName(a, b)
+      : Number(ctx.affinity?.has(b.categorySlug) ?? false) - Number(ctx.affinity?.has(a.categorySlug) ?? false),
   "menor-preco": () => byPriceThenName,
   "maior-preco": () => (a, b) => b.price - a.price || a.name.localeCompare(b.name, "pt-BR"),
   ofertas: () => (a, b) => discountPct(b) - discountPct(a) || byPriceThenName(a, b),

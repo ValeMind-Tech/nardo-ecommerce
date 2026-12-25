@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { reelAction, type ActionState } from "@/app/admin/actions";
-import { FormMessage, hintClass } from "@/components/admin/FormParts";
+import { FormMessage, hintClass, keepTypedValues } from "@/components/admin/FormParts";
 import type { Product } from "@/lib/catalog-types";
 import type { Reel } from "@/lib/db";
 import { formatBRL } from "@/lib/catalog";
@@ -412,7 +412,7 @@ export function ReelForm({
   }
 
   return (
-    <form action={action} className="mt-5" noValidate>
+    <form action={action} ref={keepTypedValues} className="mt-5" noValidate>
       {reel ? <input type="hidden" name="id" value={reel.id} /> : null}
       <input type="hidden" name="uploadedVideo" value={upload.status === "done" ? upload.src : ""} />
       <input type="hidden" name="durationSec" value={durationValue} />

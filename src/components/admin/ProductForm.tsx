@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { productAction, type ActionState } from "@/app/admin/actions";
-import { FormMessage, SubmitButton, areaClass, hintClass, inputClass, labelClass } from "@/components/admin/FormParts";
+import { FormMessage, SubmitButton, areaClass, hintClass, inputClass, labelClass, keepTypedValues } from "@/components/admin/FormParts";
 import { ImageField } from "@/components/admin/ImageField";
 import type { Category, Product } from "@/lib/catalog-types";
 
@@ -12,7 +12,7 @@ export function ProductForm({ product, categories }: { product?: Product; catego
   const [state, action] = useActionState<ActionState, FormData>(productAction, null);
 
   return (
-    <form action={action} className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <form action={action} ref={keepTypedValues} className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
       <input type="hidden" name="id" value={product?.id ?? ""} />
       <input type="hidden" name="currentImage" value={product?.image ?? ""} />
 
@@ -212,7 +212,7 @@ export function ProductForm({ product, categories }: { product?: Product; catego
             </label>
             <label className="flex min-h-11 items-center gap-3 rounded-[12px] bg-[#f7f9fe] px-3 text-[14px] font-medium text-mk-ink">
               <input type="checkbox" name="featured" defaultChecked={product?.featured ?? false} className="h-4 w-4 accent-cobalt-700" />
-              Destacar na vitrine
+              Dar prioridade na busca
             </label>
           </div>
         </section>

@@ -9,8 +9,8 @@ import { inputClass, labelClass } from "@/components/admin/FormParts";
 
 const STATUS = [
   { value: "", label: "Todos" },
-  { value: "publicado", label: "Publicados" },
-  { value: "oculto", label: "Ocultos" },
+  { value: "publicado", label: "À venda" },
+  { value: "oculto", label: "Sem estoque" },
 ];
 const SELOS = [
   { value: "", label: "Todos os selos" },

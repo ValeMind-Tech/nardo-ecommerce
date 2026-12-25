@@ -6,6 +6,7 @@ import { Minus, Plus, ShoppingBag, X } from "lucide-react";
 import { MinOrderCloser, ReorderLast } from "@/components/cart/CartBoosters";
 import { CartShelf } from "./CartShelf";
 import { useCart } from "@/components/cart/CartProvider";
+import { UnavailableNotice } from "@/components/cart/UnavailableNotice";
 import { Price } from "@/components/ui/Price";
 import { TesseraMeter } from "@/components/ui/TesseraMeter";
 import { thumbOf, withBasePath } from "@/lib/assets";
@@ -58,6 +59,7 @@ export function CartDrawer() {
         </div>
 
         <div className="flex-1 space-y-2 overflow-y-auto py-2">
+          <UnavailableNotice className="mx-2" />
           {items.length === 0 ? (
             <div className={`${PANEL} flex flex-col items-center px-6 py-8 text-center`}>
               <div className="flex h-14 w-14 items-center justify-center rounded-full bg-mk-action-tint text-cobalt-700">

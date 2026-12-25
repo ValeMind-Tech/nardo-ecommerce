@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import Link from "next/link";
 import { categoryAction, type ActionState } from "@/app/admin/actions";
-import { FormMessage, SubmitButton, areaClass, hintClass, inputClass, labelClass } from "@/components/admin/FormParts";
+import { FormMessage, SubmitButton, areaClass, hintClass, inputClass, labelClass, keepTypedValues } from "@/components/admin/FormParts";
 import type { Category, CategoryIconKey } from "@/lib/catalog-types";
 
 const ICONS: Array<{ value: CategoryIconKey; label: string }> = [
@@ -34,7 +34,7 @@ export function CategoryForm({
   const defaultIcon = category?.icon ?? parentHint?.icon ?? "smartphone";
 
   return (
-    <form action={action} className="mt-4 grid gap-4 sm:grid-cols-2">
+    <form action={action} ref={keepTypedValues} className="mt-4 grid gap-4 sm:grid-cols-2">
       {category ? <input type="hidden" name="originalSlug" value={category.slug} /> : null}
       <div>
         <label className={labelClass} htmlFor="name">
@@ -108,7 +108,6 @@ export function CategoryForm({
         <input
           id="slug"
           name="slug"
-          required
           defaultValue={category?.slug}
           disabled={Boolean(category)}
           placeholder="capas"
@@ -117,7 +116,7 @@ export function CategoryForm({
         <p className={hintClass}>
           {category
             ? "O endereço não pode ser alterado depois de criado."
-            : "Usado em /catalogo?categoria=… — deixe como está para gerar pelo nome."}
+            : "Usado em /catalogo?categoria=… — deixe vazio para gerar pelo nome."}
         </p>
       </div>
       <div className="sm:col-span-2">

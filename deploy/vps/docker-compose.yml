@@ -8,6 +8,8 @@ services:
     environment:
       NODE_ENV: production
       DATA_DIR: /data
+      # Proxy da hospedagem + Caddy da loja: dois saltos escrevem o x-forwarded-for.
+      TRUSTED_PROXY_HOPS: "2"
     volumes:
       - ./data:/data
     networks: [frilapp_default]

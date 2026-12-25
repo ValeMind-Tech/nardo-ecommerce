@@ -50,7 +50,7 @@ const payloadSchema = z.object({
       }),
     )
     .min(1)
-    .max(60),
+    .max(200, "O pedido passa de 200 itens diferentes. Divida em dois pedidos."),
   customer: z.object({
     name: z.string().trim().min(2, "Informe o nome.").max(120),
     phone: z
@@ -72,6 +72,8 @@ const payloadSchema = z.object({
   // Só vale para cliente logado: preenche endereço e cidade com um endereço salvo dele.
   addressId: z.string().max(64).optional(),
   requireCustomer: z.boolean().optional(),
+  /** Total que o cliente está vendo. Se não bater com o da loja, o pedido volta para ele conferir. */
+  expectedTotal: z.number().optional(),
 });
 
 const FLOW_LABEL: Record<PaymentFlow, string> = {
@@ -146,13 +148,18 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // 409: o catálogo mudou depois que o cliente abriu a página. Ele recarrega os dados e confere antes de enviar.
+  const changed = (error: string) => NextResponse.json({ ok: false, error }, { status: 409 });
   const products = new Map(listProducts().map((product) => [product.id, product]));
   const merged = new Map<string, { productId: string; name: string; variant: string; quantity: number; unitPrice: number }>();
 
   for (const line of parsed.data.items) {
     const product = products.get(line.productId);
-    if (!product) continue;
-    const variant = product.variants.includes(line.variant) ? line.variant : (product.variants[0] ?? "Padrão");
+    const variants = product?.variants.length ? product.variants : ["Padrão"];
+    if (!product?.inStock || !variants.includes(line.variant)) {
+      return changed("Um item do carrinho saiu da loja ou ficou sem estoque. Confira o pedido atualizado e envie de novo.");
+    }
+    const variant = line.variant;
     const key = `${product.id}:${variant}`;
     const current = merged.get(key);
     if (current) {
@@ -199,6 +206,9 @@ export async function POST(request: NextRequest) {
   const coupon = applyPromo(parsed.data.couponCode, subtotal, listPromos(true));
   const discount = coupon.status === "applied" ? coupon.discount : 0;
   const total = Math.round((subtotal - discount) * 100) / 100;
+  if (parsed.data.expectedTotal !== undefined && Math.abs(parsed.data.expectedTotal - total) >= 0.01) {
+    return changed("O preço ou o cupom mudou. Confira o total atualizado e envie de novo.");
+  }
   if (online && total <= 0) {
     return NextResponse.json(
       { ok: false, error: "O total do pedido precisa ser maior que zero para pagar online." },

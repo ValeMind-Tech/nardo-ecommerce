@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { storefrontAction, type ActionState } from "@/app/admin/actions";
-import { FormMessage, SubmitButton, hintClass, labelClass, inputClass } from "@/components/admin/FormParts";
+import { FormMessage, SubmitButton, hintClass, labelClass, inputClass, keepTypedValues } from "@/components/admin/FormParts";
 import type { Product } from "@/lib/catalog-types";
 import { formatBRL } from "@/lib/catalog";
 
@@ -14,7 +14,7 @@ export function StorefrontForm({ products, dealProductId }: { products: Product[
   const preview = products.find((product) => product.id === selected && product.inStock);
 
   return (
-    <form action={action} className="rounded-[18px] border border-mk-line bg-white p-5">
+    <form action={action} ref={keepTypedValues} className="rounded-[18px] border border-mk-line bg-white p-5">
       <div className="flex items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-gold-300/25 text-gold-800">
           <Sparkles className="h-5 w-5" aria-hidden="true" />

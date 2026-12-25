@@ -18,7 +18,14 @@ O deploy envia o código, monta a imagem na VPS e reinicia o app. Banco e arquiv
 
    O usuário é criado no banco no primeiro acesso ao painel. Depois disso, a senha pode ser
    trocada em **Minha conta**, dentro do painel — mudar `ADMIN_PASSWORD` no `.env` não altera
-   a senha de um usuário que já existe. Para zerar o acesso, apague `data/store.db` e configure de novo.
+   a senha de um usuário que já existe. Se a senha for perdida, apague só o
+   usuário do painel (**nunca** `data/store.db`: ele guarda produtos e pedidos). O próximo login recria o
+   usuário com a `ADMIN_PASSWORD` do `.env`:
+
+   ```sh
+   cd /opt/nardo-ecommerce && sh backup.sh
+   python3 -c "import sqlite3; c=sqlite3.connect('data/store.db'); c.execute('PRAGMA foreign_keys=ON'); c.execute('DELETE FROM admin_users'); c.commit()"
+   ```
 
 2. Crie a pasta de dados:
 
@@ -99,7 +106,19 @@ Observações:
 ## Rotina
 
 - Para publicar mudanças: `sh deploy/vps/deploy.sh` (o script usa o commit atual).
-- Backup do banco e das fotos: copie `/opt/nardo-ecommerce/data` (o SQLite fica em `data/store.db`).
+- Backup do banco e das fotos: `sh /opt/nardo-ecommerce/backup.sh`, todo dia às 3h pelo cron e antes de cada deploy.
+  Guarda 14 dias em `/opt/nardo-ecommerce/backups`. Não copie `store.db` direto: parte dos dados fica no arquivo `-wal`.
+  Esse backup fica na mesma VPS; mantenha também uma cópia fora dela.
+- Para restaurar:
+
+  ```sh
+  cd /opt/nardo-ecommerce
+  docker stop nardo-ecommerce-app
+  mv data data.antes && mkdir data
+  tar -xzf backups/ARQUIVO.tgz -C data
+  chown -R 1000:1000 data
+  docker start nardo-ecommerce-app
+  ```
 - Para voltar uma versão: marque a imagem antiga como `latest` e suba só o app:
   `docker tag nardo-ecommerce-app:<sha> nardo-ecommerce-app:latest && docker compose -p nardo-ecommerce up -d nardo-app`.
 - Logs: `docker logs -f nardo-ecommerce-app`.

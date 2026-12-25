@@ -1,6 +1,11 @@
 {
 	admin off
 	auto_https off
+	# O proxy da hospedagem (mesma rede Docker) escreve o IP real do visitante. Sem confiar nele, o app
+	# veria um IP só para todo mundo e os limites de pedidos e de login valeriam para a loja inteira.
+	servers {
+		trusted_proxies static private_ranges
+	}
 }
 
 :80 {

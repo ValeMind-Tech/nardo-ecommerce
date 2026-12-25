@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import Link from "next/link";
 import { Check, ExternalLink, Palette } from "lucide-react";
 import { appearanceAction, type ActionState } from "@/app/admin/actions";
-import { FormMessage, SubmitButton, hintClass, inputClass, labelClass } from "@/components/admin/FormParts";
+import { FormMessage, SubmitButton, hintClass, inputClass, labelClass, keepTypedValues } from "@/components/admin/FormParts";
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -49,6 +49,7 @@ export function AppearanceForm({ background }: { background?: string }) {
   return (
     <form
       action={action}
+      ref={keepTypedValues}
       onSubmit={(event) => {
         if (mode === "custom" && !hexValid) event.preventDefault();
       }}
